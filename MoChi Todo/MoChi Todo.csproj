@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyName>MoChi Todo</AssemblyName>
+    <RootNamespace>MoChiTodo</RootNamespace>
+    <Product>MoChi Todo</Product>
+    <AssemblyTitle>MoChi Todo</AssemblyTitle>
+    <Version>1.7.1</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
+    <PackageReference Include="QRCoder" Version="1.8.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="8.0.12" />
+    <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.10" />
+    <EmbeddedResource Include="mochi_library.sql" />
+  </ItemGroup>
+
+</Project>

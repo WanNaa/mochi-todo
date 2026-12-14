@@ -1,0 +1,9 @@
+bin/
+obj/
+data/
+backups/
+.vs/
+*.user
+*.suo
+.env
+.env.*

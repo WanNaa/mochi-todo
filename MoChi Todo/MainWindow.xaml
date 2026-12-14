@@ -1,0 +1,781 @@
+<Window x:Class="MoChiTodo.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MoChi Todo" Width="650" Height="750"
+        MinWidth="560" MinHeight="590" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Theme_FFF9FC}" FontFamily="{StaticResource MoChiUiFont}" FontSize="12.5pt">
+    <Window.Resources>
+        <Style x:Key="PillButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Theme_51465F}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme_F6F0FB}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Body" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="14" Padding="{TemplateBinding Padding}"
+                                RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Body" Property="Opacity" Value="0.89"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Body" Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="0.96" ScaleY="0.96"/></Setter.Value>
+                                </Setter>
+                                <Setter TargetName="Body" Property="Opacity" Value="0.84"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Body" Property="BorderBrush" Value="{DynamicResource Theme_C77AA3}"/>
+                                <Setter TargetName="Body" Property="BorderThickness" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Body" Property="Opacity" Value="0.75"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="TaskChecklistGlyph">
+            <Grid Width="16" Height="14">
+                <Path Data="M 1,4 L 2.4,5.5 L 5.4,2.3 M 8,4 H 15 M 1,10 L 2.4,11.5 L 5.4,8.3 M 8,10 H 15"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="TaskFocusGlyph">
+            <Path x:Name="Star" Width="14" Height="14" Stretch="Uniform" Fill="Transparent"
+                  Data="M 6,0.8 L 7.5,4.2 11.3,4.6 8.5,7.1 9.3,10.9 6,9 2.7,10.9 3.5,7.1 0.7,4.6 4.5,4.2 Z"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="1.3" StrokeLineJoin="Round"/>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding}" Value="True">
+                    <Setter TargetName="Star" Property="Fill" Value="{DynamicResource MoChiOnAccent}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="TaskMoreDots">
+            <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                <Path.Data>
+                    <GeometryGroup>
+                        <EllipseGeometry Center="1.5,1.5" RadiusX="1.5" RadiusY="1.5"/>
+                        <EllipseGeometry Center="7.5,1.5" RadiusX="1.5" RadiusY="1.5"/>
+                        <EllipseGeometry Center="13.5,1.5" RadiusX="1.5" RadiusY="1.5"/>
+                    </GeometryGroup>
+                </Path.Data>
+            </Path>
+        </DataTemplate>
+        <Style x:Key="AppMenuHeading" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource Theme_51465F}"/>
+            <Setter Property="Padding" Value="9,3"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Border x:Name="ActionDivider" Visibility="Collapsed" Width="1" Height="16" Margin="3,0"
+                                    Background="{DynamicResource Theme_E9DDEB}" VerticalAlignment="Center"/>
+                            <Border x:Name="Heading" Grid.Column="1" Background="Transparent" CornerRadius="7"
+                                    BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Viewbox x:Name="MenuGlyph" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <Grid Width="20" Height="20">
+                                            <Path Data="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}}"
+                                                  Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                        </Grid>
+                                    </Viewbox>
+                                    <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+                                    <Path x:Name="Chevron" Margin="6,1,0,0" Width="8" Height="5" VerticalAlignment="Center"
+                                          Data="M1,1 L4,4 L7,1" Stroke="{TemplateBinding Foreground}" Opacity="0.8"
+                                          StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </StackPanel>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Grid.Column="1" Placement="Bottom" VerticalOffset="4" Focusable="False" AllowsTransparency="True"
+                                   PlacementTarget="{Binding ElementName=Heading}"
+                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <Border Background="{DynamicResource Theme_FFFFFF}" BorderBrush="{DynamicResource Theme_E9DDEB}"
+                                        BorderThickness="1" CornerRadius="8" Padding="4">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                  Focusable="False" CanContentScroll="True">
+                                        <ItemsPresenter x:Name="ItemsPresenter" Grid.IsSharedSizeScope="True"
+                                                        KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Menu}}" Value="compact">
+                                <Setter TargetName="MenuGlyph" Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                            <Trigger Property="Role" Value="TopLevelItem">
+                                <Setter TargetName="Chevron" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="ActionDivider" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Heading" Property="Background" Value="{DynamicResource Theme_F6F0FB}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Theme_A55E87}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Heading" Property="BorderBrush" Value="{DynamicResource Theme_A55E87}"/>
+                            </Trigger>
+                            <Trigger Property="IsSubmenuOpen" Value="True">
+                                <Setter TargetName="Heading" Property="Background" Value="{DynamicResource Theme_E7A8C8}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource MoChiOnAccent}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Heading" Property="Opacity" Value="0.75"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource PillButton}">
+            <Setter Property="Background" Value="{DynamicResource Theme_F4E2EE}"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="FontSize" Value="17"/>
+        </Style>
+        <Style x:Key="CheckButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Body" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="14" RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Body" Property="BorderBrush" Value="{DynamicResource Theme_C77AA3}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Body" Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="0.9" ScaleY="0.9"/></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Body" Property="BorderBrush" Value="{DynamicResource Theme_8F5A8A}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid x:Name="RootGrid" SizeChanged="RootGrid_SizeChanged" Margin="24,8,24,17">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition x:Name="BannerRow" Height="9*" MaxHeight="235"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition x:Name="TaskListRow" Height="*" MinHeight="96"/>
+        </Grid.RowDefinitions>
+        <Grid x:Name="HeaderBar" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Menu x:Name="AppMenu" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  FontSize="11.75pt" UseLayoutRounding="True"
+                  AutomationProperties.Name="主菜单">
+                <Menu.Template>
+                    <ControlTemplate TargetType="Menu">
+                        <Border Background="{DynamicResource Theme_FFFFFF}" BorderBrush="{DynamicResource Theme_E9DDEB}"
+                                BorderThickness="1" CornerRadius="11" Padding="3">
+                            <ItemsPresenter/>
+                        </Border>
+                    </ControlTemplate>
+                </Menu.Template>
+                <MenuItem x:Name="TaskMenu" Header="任务" Style="{StaticResource AppMenuHeading}">
+                    <MenuItem.Icon><PathGeometry Figures="M16,10 V15.5 Q16,17 14.5,17 H4.5 Q3,17 3,15.5 V5 Q3,3.5 4.5,3.5 H12 M6.4,9.5 L9.4,12.4 L17,4.6"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem x:Name="ListMenu" Header="清单" Style="{StaticResource AppMenuHeading}">
+                    <MenuItem.Icon><PathGeometry Figures="M2.8,4.7 H4.2 M7.3,4.7 H17 M2.8,10 H4.2 M7.3,10 H17 M2.8,15.3 H4.2 M7.3,15.3 H17"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem x:Name="ViewMenu" Header="视图" Style="{StaticResource AppMenuHeading}">
+                    <MenuItem.Icon><PathGeometry Figures="M1.6,10 Q5,4.3 10,4.3 Q15,4.3 18.4,10 Q15,15.7 10,15.7 Q5,15.7 1.6,10 Z M12.2,10 A2.2,2.2 0 1 1 7.8,10 A2.2,2.2 0 1 1 12.2,10 Z"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem x:Name="LibraryMenu" Header="资料库" Style="{StaticResource AppMenuHeading}">
+                    <MenuItem.Icon><PathGeometry Figures="M3,16 V4 H6 V16 Z M8.5,4 H11.5 V16 H8.5 Z M13,5 L16,4 L19,15 L16,16 Z"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem x:Name="SettingsButton" Header="设置" Style="{StaticResource AppMenuHeading}"
+                          Click="OpenSettings_Click">
+                    <MenuItem.Icon><PathGeometry Figures="M8.3,2 H11.7 L12.2,4 L13.6,4.8 L15.6,4.2 L17.3,7.1 L15.8,8.6 V11.4 L17.3,12.9 L15.6,15.8 L13.6,15.2 L12.2,16 L11.7,18 H8.3 L7.8,16 L6.4,15.2 L4.4,15.8 L2.7,12.9 L4.2,11.4 V8.6 L2.7,7.1 L4.4,4.2 L6.4,4.8 L7.8,4 Z M12.7,10 A2.7,2.7 0 1 1 7.3,10 A2.7,2.7 0 1 1 12.7,10 Z"/></MenuItem.Icon>
+                </MenuItem>
+            </Menu>
+            <Grid x:Name="HeaderStatus" Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Button x:Name="NextReminderButton" Visibility="Collapsed" Click="NextReminder_Click"
+                        HorizontalAlignment="Right" MaxWidth="280" Padding="8,4" Margin="0,0,5,0"
+                        Style="{StaticResource MoChiDialogButton}" Background="{DynamicResource Theme_F6F0FB}"
+                        Foreground="{DynamicResource Theme_A55E87}">
+                    <DockPanel>
+                        <Path Width="16" Height="16" Margin="0,0,5,0" VerticalAlignment="Center"
+                              Data="M2,11.5 Q4,10 4,6.5 A4,4 0 0 1 12,6.5 Q12,10 14,11.5 Z M6,13.5 Q8,16 10,13.5"
+                              Stroke="{DynamicResource Theme_A55E87}" StrokeThickness="1.4" StrokeLineJoin="Round"/>
+                        <TextBlock x:Name="NextReminderText" TextTrimming="CharacterEllipsis" FontSize="10.5pt"/>
+                    </DockPanel>
+                </Button>
+                <Button x:Name="HeaderDateButton" Grid.Column="1" Padding="7,4" Click="HeaderDate_Click"
+                        Style="{StaticResource MoChiDialogButton}" Background="Transparent"
+                        Foreground="{DynamicResource Theme_51465F}" FontSize="10.5pt"
+                        AutomationProperties.Name="打开任务日历"/>
+            </Grid>
+        </Grid>
+        <Grid x:Name="AnimeBanner" Grid.Row="1" ClipToBounds="True" Background="Transparent"
+              MouseLeftButtonDown="AnimeBanner_MouseLeftButtonDown" KeyDown="AnimeBanner_KeyDown"
+              AutomationProperties.Name="动漫横幅" AutomationProperties.HelpText="双击画面或按回车查看大图"
+              ContextMenuOpening="AnimeBanner_ContextMenuOpening">
+            <Rectangle x:Name="AnimeImage" RadiusX="22" RadiusY="22"
+                       Stroke="{DynamicResource Theme_F7DCEB}" StrokeThickness="1">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FFF0F7" Offset="0"/>
+                        <GradientStop Color="#EAF7FF" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle x:Name="AnimeTransitionOverlay" RadiusX="22" RadiusY="22"
+                       Opacity="0" IsHitTestVisible="False"/>
+            <Canvas x:Name="CatCanvas" Width="150" Height="132"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Ellipse Canvas.Left="9" Canvas.Top="17" Width="132" Height="106" Fill="{DynamicResource Theme_DDECFD}"/>
+                <Ellipse Canvas.Left="25" Canvas.Top="6" Width="12" Height="12" Fill="{DynamicResource Theme_FAD6E6}"/>
+                <Ellipse Canvas.Left="129" Canvas.Top="4" Width="6" Height="6" Fill="{DynamicResource Theme_F7CB88}"/>
+                <TextBlock Canvas.Left="120" Canvas.Top="20" Text="✦" Foreground="{DynamicResource Theme_E8A6C7}" FontSize="17pt"/>
+                <Polygon Points="35,62 38,19 70,45" Fill="{DynamicResource Theme_FFF9FC}" Stroke="{DynamicResource Theme_D79FBF}" StrokeThickness="2"/>
+                <Polygon Points="91,45 120,19 122,62" Fill="{DynamicResource Theme_FFF9FC}" Stroke="{DynamicResource Theme_D79FBF}" StrokeThickness="2"/>
+                <Polygon Points="43,50 44,31 59,45" Fill="{DynamicResource Theme_F7C5DC}"/>
+                <Polygon Points="103,45 116,31 116,50" Fill="{DynamicResource Theme_F7C5DC}"/>
+                <Ellipse Canvas.Left="35" Canvas.Top="41" Width="88" Height="71" Fill="{DynamicResource Theme_FFFDFE}"
+                         Stroke="{DynamicResource Theme_D79FBF}" StrokeThickness="2"/>
+                <Ellipse Canvas.Left="52" Canvas.Top="64" Width="12" Height="18" Fill="{DynamicResource Theme_51455F}"/>
+                <Ellipse Canvas.Left="94" Canvas.Top="64" Width="12" Height="18" Fill="{DynamicResource Theme_51455F}"/>
+                <Ellipse Canvas.Left="55" Canvas.Top="67" Width="4" Height="6" Fill="White"/>
+                <Ellipse Canvas.Left="97" Canvas.Top="67" Width="4" Height="6" Fill="White"/>
+                <Ellipse Canvas.Left="44" Canvas.Top="82" Width="16" Height="9" Fill="{DynamicResource Theme_FFD8E8}"/>
+                <Ellipse Canvas.Left="99" Canvas.Top="82" Width="16" Height="9" Fill="{DynamicResource Theme_FFD8E8}"/>
+                <Ellipse Canvas.Left="76" Canvas.Top="80" Width="7" Height="5" Fill="{DynamicResource Theme_C7809C}"/>
+                <Path Data="M 79,85 Q 73,92 69,87 M 79,85 Q 85,92 89,87"
+                      Stroke="{DynamicResource Theme_C7809C}" StrokeThickness="2" StrokeStartLineCap="Round"/>
+                <Ellipse Canvas.Left="60" Canvas.Top="108" Width="40" Height="17" Fill="{DynamicResource Theme_FFFDFE}"
+                         Stroke="{DynamicResource Theme_D79FBF}" StrokeThickness="2"/>
+                <TextBlock Canvas.Left="5" Canvas.Top="76" Text="✧" Foreground="{DynamicResource Theme_C7A3DA}" FontSize="14.75pt"/>
+            </Canvas>
+            <Grid VerticalAlignment="Bottom" Margin="10,0,10,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="AnimeCaption" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed"
+                        Background="{DynamicResource Theme_E8FFF9FC}" CornerRadius="9" Padding="8,3">
+                    <StackPanel>
+                        <TextBlock x:Name="AnimeSourceText" Foreground="{DynamicResource Theme_725D80}" FontSize="10.25pt"
+                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                   LineHeight="18" LineStackingStrategy="BlockLineHeight" MaxHeight="36"/>
+                        <TextBlock x:Name="AnimeCreditText" Visibility="Collapsed" Foreground="{DynamicResource Theme_725D80}"
+                                   FontSize="9.75pt" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Border>
+                <Button x:Name="BannerSourceButton" Grid.Column="1" VerticalAlignment="Bottom"
+                        Margin="8,0,0,0" Height="28" MaxWidth="210" Padding="9,0"
+                        Background="{DynamicResource Theme_E8FFF9FC}" Foreground="{DynamicResource Theme_725D80}"
+                        FontSize="10pt" Style="{StaticResource PillButton}" AutomationProperties.Name="选择在线图源"
+                        Click="BannerSource_Click" ContextMenuOpening="BannerSource_ContextMenuOpening">
+                    <Button.ContextMenu>
+                        <ContextMenu Placement="Custom" MinWidth="190" MaxWidth="320" MaxHeight="400" Padding="0,4">
+                            <ContextMenu.Resources>
+                                <Style x:Key="SourceMenuRow" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                    <Setter Property="Margin" Value="4,0"/>
+                                </Style>
+                                <Style x:Key="SourceMenuChoice" TargetType="MenuItem" BasedOn="{StaticResource SourceMenuRow}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="MenuItem">
+                                                <Border x:Name="Row" Background="Transparent" Padding="6,4" CornerRadius="5">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="17"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border x:Name="Box" Width="13" Height="13" CornerRadius="3"
+                                                                HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                BorderBrush="{DynamicResource Theme_9C8EA4}" BorderThickness="1">
+                                                            <Path x:Name="Tick" Data="M1,4 L3.5,6.5 L8,1.5"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  Stroke="{DynamicResource MoChiOnAccent}" StrokeThickness="1.4"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                                  Visibility="Hidden"/>
+                                                        </Border>
+                                                        <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Box" Property="Background" Value="{DynamicResource Theme_D987AE}"/>
+                                                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Theme_D987AE}"/>
+                                                        <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsHighlighted" Value="True">
+                                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource Theme_F6F0FB}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Theme_A55E87}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                                <Style x:Key="SourceMenuGroup" TargetType="MenuItem" BasedOn="{StaticResource SourceMenuRow}">
+                                    <Setter Property="Focusable" Value="False"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="MenuItem">
+                                                <Border Padding="6,0">
+                                                    <ContentPresenter ContentSource="Header"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                                <Style x:Key="SourceMenuDivider" TargetType="Separator">
+                                    <Setter Property="Focusable" Value="False"/>
+                                    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Separator">
+                                                <Border Height="1" Margin="0,4" Background="{DynamicResource Theme_E9DDEB}"/>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ContextMenu.Resources>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <DockPanel LastChildFill="True">
+                        <Path DockPanel.Dock="Left" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center"
+                              Data="M 14,8 A 6,6 0 1 1 2,8 A 6,6 0 1 1 14,8 Z M 2,8 H 14 M 8,2 C 4.6,4.8 4.6,11.2 8,14 C 11.4,11.2 11.4,4.8 8,2 Z"
+                              Stroke="{Binding Foreground, ElementName=BannerSourceButton}" StrokeThickness="1.4"/>
+                        <Path DockPanel.Dock="Right" Margin="6,0,0,0" VerticalAlignment="Center" Data="M 1,1 L 4,4 L 7,1"
+                              Stroke="{Binding Foreground, ElementName=BannerSourceButton}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                        <TextBlock x:Name="BannerSourceName" Text="图源" Margin="5,0,0,0"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Button>
+            </Grid>
+        </Grid>
+        <StackPanel x:Name="MediaFooter" Grid.Row="2" Margin="0,0,0,14">
+            <Grid x:Name="MediaToolbar" Margin="0,5,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="PlaylistButton" Content="在线更新 ▾" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Margin="0,0,8,0" ToolTip="{Binding Content, RelativeSource={RelativeSource Self}}"
+                        Click="OpenImagePlaylist_Click" Style="{StaticResource PillButton}"
+                        Background="{DynamicResource Theme_F6F0FB}" Foreground="{DynamicResource Theme_8E719F}"
+                        FontSize="10.25pt" Padding="9,3">
+                    <Button.ContentTemplate>
+                        <DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                    </Button.ContentTemplate>
+                </Button>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="PreviousAnimeButton" Click="PreviousAnime_Click"
+                            ToolTip="上一张图片" AutomationProperties.Name="上一张图片"
+                            Style="{StaticResource PillButton}" Background="{DynamicResource Theme_F6F0FB}"
+                            Foreground="{DynamicResource Theme_8E719F}" Padding="0"
+                            Width="35" Height="32">
+                        <Viewbox Width="18" Height="18">
+                            <Grid Width="24" Height="24">
+                                <Path Data="M 15.5,5 L 8.5,12 L 15.5,19"
+                                      Stroke="{DynamicResource Theme_8E719F}" StrokeThickness="2.4"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"/>
+                            </Grid>
+                        </Viewbox>
+                    </Button>
+                    <Button x:Name="NextAnimeButton" Click="NextAnime_Click"
+                            ToolTip="下一张图片" AutomationProperties.Name="下一张图片"
+                            Style="{StaticResource PillButton}" Background="{DynamicResource Theme_F6F0FB}"
+                            Foreground="{DynamicResource Theme_8E719F}" Padding="0"
+                            Width="35" Height="32" Margin="5,0,0,0">
+                        <Viewbox Width="18" Height="18">
+                            <Grid Width="24" Height="24">
+                                <Path Data="M 8.5,5 L 15.5,12 L 8.5,19"
+                                      Stroke="{DynamicResource Theme_8E719F}" StrokeThickness="2.4"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"/>
+                            </Grid>
+                        </Viewbox>
+                    </Button>
+                    <Button x:Name="LastAnimeButton" Click="LastAnime_Click" Content="尾页"
+                            ToolTip="跳到当前播放列表的最后一张" AutomationProperties.Name="尾页"
+                            Style="{StaticResource PillButton}" Background="{DynamicResource Theme_F6F0FB}"
+                            Foreground="{DynamicResource Theme_8E719F}" FontSize="10pt" Padding="0"
+                            Width="55" Height="32" Margin="5,0,0,0"/>
+                    <Button x:Name="LikeAnimeButton" Click="LikeAnime_Click"
+                            ToolTip="收藏当前图片" AutomationProperties.Name="收藏图片"
+                            Style="{StaticResource PillButton}" Background="{DynamicResource Theme_F6F0FB}"
+                            Padding="0" Width="35" Height="32" IsEnabled="False" Margin="12,0,0,0">
+                        <Viewbox Width="23" Height="23">
+                            <Grid Width="24" Height="24">
+                                <Path x:Name="LikeAnimeHeartPath" Data="{StaticResource HeartGeometry}"
+                                      Fill="Transparent" Stroke="{DynamicResource Theme_8E719F}" StrokeThickness="1.8"
+                                      StrokeLineJoin="Round"/>
+                            </Grid>
+                        </Viewbox>
+                    </Button>
+                    <Button x:Name="DislikeAnimeButton" Click="DislikeAnime_Click"
+                            ToolTip="以后不再自动显示这张图片" AutomationProperties.Name="不喜欢图片"
+                            ToolTipService.ShowOnDisabled="True"
+                            Style="{StaticResource PillButton}" Background="{DynamicResource Theme_F6F0FB}"
+                            Padding="0" Width="35" Height="32" IsEnabled="False"
+                            Margin="5,0,0,0">
+                        <Viewbox Width="23" Height="23">
+                            <Grid Width="24" Height="24">
+                                <Path x:Name="DislikeAnimeHeartPath" Data="{StaticResource HeartGeometry}" Fill="Transparent"
+                                      Stroke="{DynamicResource Theme_8E719F}" StrokeThickness="1.85" StrokeLineJoin="Round"/>
+                                <Path x:Name="DislikeAnimeCrackPath" Data="{StaticResource HeartCrackGeometry}"
+                                      Fill="Transparent" Stroke="{DynamicResource Theme_D46C9E}" StrokeThickness="1.85"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"/>
+                            </Grid>
+                        </Viewbox>
+                    </Button>
+                    <Button x:Name="UndoAnimeButton" Click="UndoDislike_Click"
+                            ToolTip="撤销最近一次不喜欢图片" AutomationProperties.Name="撤销屏蔽图片"
+                            IsEnabled="False" ToolTipService.ShowOnDisabled="True" Style="{StaticResource PillButton}"
+                            Background="{DynamicResource Theme_F6F0FB}" Foreground="{DynamicResource Theme_B6658B}"
+                            Padding="0" Width="35" Height="32" Margin="5,0,0,0">
+                        <Viewbox Width="23" Height="23">
+                            <Grid Width="24" Height="24">
+                                <Path Data="{StaticResource UndoMediaGeometry}" Stroke="{Binding Foreground, ElementName=UndoAnimeButton}"
+                                      StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Grid>
+                        </Viewbox>
+                    </Button>
+                    <Button x:Name="RefreshAnimeButton" Click="RefreshAnime_Click"
+                            ToolTip="获取新动漫图片" AutomationProperties.Name="更新动漫图片"
+                            Style="{StaticResource PillButton}" Background="{DynamicResource Theme_F6F0FB}"
+                            Foreground="{DynamicResource Theme_8E719F}" FontSize="15.5pt" Padding="0"
+                            Width="35" Height="32" Margin="5,0,0,0">
+                        <Viewbox Width="18" Height="18">
+                            <Grid Width="24" Height="24">
+                                <Path Data="M 19,7.5 A 8,8 0 1 0 20,13 M 19,7.5 L 19,3.5 M 19,7.5 L 15,7.5"
+                                      Stroke="{DynamicResource Theme_8E719F}" StrokeThickness="2.2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"/>
+                            </Grid>
+                        </Viewbox>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <Border x:Name="QuoteCard" Background="{DynamicResource Theme_F3F0FF}" CornerRadius="17"
+                    BorderBrush="{DynamicResource Theme_EAE4F8}" BorderThickness="1" Padding="10,5"
+                    Margin="0,8,0,0" MinHeight="39">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="QuoteText" Foreground="{DynamicResource Theme_65576F}" FontSize="13.25pt"
+                               TextWrapping="Wrap"
+                               LineHeight="24" LineStackingStrategy="BlockLineHeight" MaxHeight="120"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" Margin="8,0,6,0"
+                               HorizontalAlignment="Stretch" TextAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="LikeQuoteButton" Click="LikeQuote_Click"
+                                ToolTip="收藏当前一言" AutomationProperties.Name="收藏一言"
+                                Style="{StaticResource PillButton}" Background="Transparent"
+                                Padding="0" Width="29" Height="29" IsEnabled="False">
+                            <Viewbox Width="19" Height="19">
+                                <Grid Width="24" Height="24">
+                                    <Path x:Name="LikeQuoteHeartPath" Data="{StaticResource HeartGeometry}"
+                                          Fill="Transparent" Stroke="{DynamicResource Theme_8E719F}" StrokeThickness="1.8"
+                                          StrokeLineJoin="Round"/>
+                                </Grid>
+                            </Viewbox>
+                        </Button>
+                        <Button x:Name="DislikeQuoteButton" Click="DislikeQuote_Click"
+                                ToolTip="以后不再自动显示这句一言" AutomationProperties.Name="不喜欢一言"
+                                Style="{StaticResource PillButton}" Background="Transparent"
+                                Padding="0" Width="29" Height="29" IsEnabled="False">
+                            <Viewbox Width="19" Height="19">
+                                <Grid Width="24" Height="24">
+                                    <Path Data="{StaticResource HeartGeometry}" Fill="Transparent"
+                                          Stroke="{DynamicResource Theme_8E719F}" StrokeThickness="1.85" StrokeLineJoin="Round"/>
+                                    <Path Data="{StaticResource HeartCrackGeometry}"
+                                          Fill="Transparent" Stroke="{DynamicResource Theme_D46C9E}" StrokeThickness="1.85"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"/>
+                                </Grid>
+                            </Viewbox>
+                        </Button>
+                        <Button x:Name="RefreshQuoteButton" Content="↻" Click="RefreshQuote_Click"
+                                ToolTip="刷新每日一言"
+                                AutomationProperties.Name="刷新每日一言"
+                                Style="{StaticResource PillButton}" Background="Transparent"
+                                Foreground="{DynamicResource Theme_8E719F}" FontSize="17pt" Padding="0"
+                                Width="29" Height="29"/>
+                        <Button x:Name="UndoQuoteButton" Click="UndoDislike_Click"
+                                ToolTip="撤销最近一次不喜欢" AutomationProperties.Name="撤销屏蔽"
+                                Visibility="Collapsed" Style="{StaticResource PillButton}"
+                                Background="Transparent" Foreground="{DynamicResource Theme_B6658B}"
+                                Padding="0" Width="29" Height="29">
+                            <Viewbox Width="19" Height="19">
+                                <Grid Width="24" Height="24">
+                                    <Path Data="{StaticResource UndoMediaGeometry}" Stroke="{Binding Foreground, ElementName=UndoQuoteButton}"
+                                          StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </Grid>
+                            </Viewbox>
+                        </Button>
+                        <Button Content="⋯" Click="OpenMediaLibrary_Click"
+                                ToolTip="查看图片与一言历史、收藏和屏蔽" AutomationProperties.Name="历史、收藏与屏蔽"
+                                Style="{StaticResource PillButton}" Background="Transparent"
+                                Foreground="{DynamicResource Theme_8E719F}" FontSize="16.25pt" Padding="0"
+                                Width="29" Height="29"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+        <Border x:Name="TaskComposer" Grid.Row="3" Height="145.5" Background="{DynamicResource Theme_FFFFFF}"
+                BorderThickness="1" CornerRadius="18" Padding="14,12,14,10" Margin="0,0,0,19">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Theme_F2E6F0}"/>
+                    <Style.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource Theme_B5AABA}"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid Margin="0,0,0,7">
+                    <TextBox x:Name="TaskInput" BorderThickness="0" Background="Transparent"
+                             Foreground="{DynamicResource Theme_443A56}" FontSize="13.25pt" VerticalContentAlignment="Top"
+                             Padding="0" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                             MaxLength="200" KeyDown="TaskInput_KeyDown"/>
+                    <TextBlock x:Name="InputHint" Text="写下想完成的小事..." Foreground="{DynamicResource Theme_B5AABA}"
+                               FontSize="13.25pt" IsHitTestVisible="False" VerticalAlignment="Top" Margin="4,0,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=TaskInput}" Value="">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+                <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Theme_F2E6F0}"
+                        Padding="0,9,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" MaxWidth="146"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*" MinWidth="91" MaxWidth="114"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="0.03*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Height="32" Background="{DynamicResource Theme_FFFFFF}"
+                                BorderBrush="{DynamicResource Theme_E9DDEB}" BorderThickness="1"
+                                CornerRadius="9" Padding="7,0,4,0">
+                            <DatePicker x:Name="PlanDateInput" BorderThickness="0" Padding="0" FontSize="11.75pt"
+                                        Foreground="{DynamicResource Theme_51465F}" Background="Transparent"
+                                        SelectedDateFormat="Short" AutomationProperties.Name="计划日期" VerticalContentAlignment="Center"/>
+                        </Border>
+                        <Button Grid.Column="1" Click="ClearPlanDate_Click" ToolTip="清除计划日期" AutomationProperties.Name="清除计划日期"
+                                Background="{DynamicResource Theme_F6F0FB}" Height="28" Width="26" Padding="0" Margin="4,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PillButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedDate, ElementName=PlanDateInput}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Path Data="M1,1 L8,8 M8,1 L1,8" Stretch="Uniform" Width="8" Height="8"
+                                  Stroke="{DynamicResource Theme_8E719F}" StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Button>
+                        <ComboBox x:Name="RepeatInput" Grid.Column="2" Height="32" Margin="8,0,0,0" FontSize="11.75pt"
+                                  SelectedIndex="0" SelectionChanged="RepeatInput_SelectionChanged"
+                                  VerticalContentAlignment="Center" ToolTip="重复规则">
+                            <ComboBoxItem Content="不重复" Tag="none"/>
+                            <ComboBoxItem Content="每天" Tag="daily"/>
+                            <ComboBoxItem Content="工作日" Tag="weekdays"/>
+                            <ComboBoxItem Content="每周" Tag="weekly"/>
+                            <ComboBoxItem Content="每月" Tag="monthly"/>
+                            <ComboBoxItem Content="每 N 天" Tag="custom"/>
+                        </ComboBox>
+                        <TextBox x:Name="RepeatDaysInput" Grid.Column="3" Width="50" Height="32" MaxLength="3"
+                                 Text="2" Padding="2,0" Visibility="Collapsed" Margin="5,0,0,0"
+                                 VerticalContentAlignment="Center" TextAlignment="Center"
+                                 ToolTip="自定义重复的天数（1–365）"/>
+                        <Button x:Name="TemplateButton" Grid.Column="4" Content="模板 ▾" Click="OpenTemplates_Click"
+                                Style="{StaticResource PillButton}" Background="{DynamicResource Theme_F6F0FB}"
+                                Foreground="{DynamicResource Theme_51465F}" FontSize="11pt" Padding="10,0" Height="32"
+                                Margin="8,0,0,0" ToolTip="从模板新建或管理任务模板"/>
+                        <Button Grid.Column="6" Height="34" Width="80" Margin="8,0,0,0" Content="＋ 添加"
+                                Click="AddButton_Click" Style="{StaticResource PillButton}" Padding="0"
+                                Background="{DynamicResource Theme_E7A8C8}" Foreground="{DynamicResource MoChiOnAccent}" FontSize="12.5pt"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+        <Grid x:Name="TaskFilters" Grid.Row="4" SizeChanged="UpdateQuoteLayout" Margin="2,0,2,10">
+            <Grid.Resources>
+                <Style x:Key="FilterPill" TargetType="Button" BasedOn="{StaticResource PillButton}">
+                    <Setter Property="Height" Value="32"/>
+                    <Setter Property="Padding" Value="10,0"/>
+                    <Setter Property="Margin" Value="0,0,4,0"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                </Style>
+            </Grid.Resources>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition x:Name="FilterRowGap" Height="0"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="ViewTabs" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="AllButton" Content="全部" Tag="all" Click="Filter_Click" Style="{StaticResource FilterPill}"/>
+                <Button x:Name="FocusButton" Content="聚焦" Tag="focus" Click="Filter_Click" Style="{StaticResource FilterPill}"/>
+                <Button x:Name="PendingButton" Content="待办" Tag="pending" Click="Filter_Click" Style="{StaticResource FilterPill}"/>
+                <Button x:Name="DoneButton" Content="完成" Tag="done" Click="Filter_Click" Style="{StaticResource FilterPill}"/>
+                <Button x:Name="ArchiveButton" Content="归档" Tag="archive" Click="Filter_Click" Style="{StaticResource FilterPill}"/>
+            </StackPanel>
+            <StackPanel x:Name="FilterSummary" Grid.Column="1" Orientation="Horizontal" Margin="9,0,0,0"
+                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                        TextElement.Foreground="{DynamicResource Theme_51465F}">
+                <StackPanel.Resources>
+                    <Style x:Key="SummaryText" TargetType="TextBlock">
+                        <Setter Property="FontFamily" Value="{StaticResource MoChiUiFont}"/>
+                        <Setter Property="FontSize" Value="11.75pt"/>
+                        <Setter Property="FontWeight" Value="Normal"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                    </Style>
+                </StackPanel.Resources>
+                <Border Width="1" Height="17" Margin="0,0,12,0" Background="{DynamicResource Theme_E9DDEB}"/>
+                <TextBlock Style="{StaticResource SummaryText}" Margin="0,0,10,0"><Run Text="待办&#160;"/><Run x:Name="PendingCount" Text="0"/></TextBlock>
+                <TextBlock Style="{StaticResource SummaryText}" Margin="0,0,10,0"><Run Text="已完成&#160;"/><Run x:Name="DoneCount" Text="0"/></TextBlock>
+                <TextBlock Style="{StaticResource SummaryText}"><Run Text="聚焦&#160;"/><Run x:Name="FocusCount" Text="0"/></TextBlock>
+            </StackPanel>
+            <Grid x:Name="FilterFields" Grid.Column="2" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="132"/>
+                    <ColumnDefinition Width="137"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="TaskListInput" Height="32" Margin="0,0,6,0" SelectionChanged="TaskListChanged"
+                          VerticalContentAlignment="Center" AutomationProperties.Name="任务清单"/>
+                <ComboBox x:Name="DateViewInput" Grid.Column="1" Height="32" Margin="0,0,6,0"
+                          SelectedIndex="0" SelectionChanged="DateViewInput_SelectionChanged"
+                          VerticalContentAlignment="Center" ToolTip="按计划日期查看" AutomationProperties.Name="计划日期筛选">
+                    <ComboBoxItem Content="全部日期" Tag="all"/>
+                    <ComboBoxItem Content="今天与逾期" Tag="agenda"/>
+                    <ComboBoxItem Content="今天" Tag="today"/>
+                    <ComboBoxItem Content="逾期" Tag="overdue"/>
+                    <ComboBoxItem Content="明天" Tag="tomorrow"/>
+                    <ComboBoxItem Content="即将到期" Tag="upcoming" ToolTip="今天起 7 天内"/>
+                    <ComboBoxItem Content="无日期" Tag="undated"/>
+                </ComboBox>
+                <Grid Grid.Column="2">
+                    <TextBox x:Name="SearchInput" Height="32" MaxLength="200"
+                             Padding="11,0" VerticalContentAlignment="Center" AutomationProperties.Name="搜索待办和子任务"
+                             BorderBrush="{DynamicResource Theme_EDE1EF}" BorderThickness="1"
+                             Background="{DynamicResource Theme_FFFFFF}" TextChanged="SearchInput_TextChanged"/>
+                    <TextBlock x:Name="SearchHint" Text="⌕ 搜索待办和子任务" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource Theme_B5AABA}" Margin="12,0,7,0"
+                               VerticalAlignment="Center" IsHitTestVisible="False"/>
+                </Grid>
+            </Grid>
+            <StackPanel x:Name="SelectionActions" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"
+                        SizeChanged="SelectionActions_SizeChanged" Margin="6,0,0,0">
+                <Button x:Name="SelectTasksButton" Content="多选" Click="SelectTasks_Click"
+                        Style="{StaticResource FilterPill}" Padding="8,0"/>
+                <Button x:Name="ManageSelectionButton" Content="批量操作" Click="ManageSelection_Click"
+                        Style="{StaticResource FilterPill}" Padding="8,0" MaxWidth="138" Visibility="Collapsed">
+                    <Button.ContentTemplate>
+                        <DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/></DataTemplate>
+                    </Button.ContentTemplate>
+                </Button>
+            </StackPanel>
+            <Button x:Name="SyncSummaryButton" Grid.Column="4" Click="ManualSync_Click"
+                    Style="{StaticResource FilterPill}" Padding="8,0" MaxWidth="184" Margin="0"
+                    ToolTipService.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="SyncActionLabel" Text="本机保存" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LastCloudSyncLabel" FontSize="9.5pt" FontWeight="Normal"
+                               Margin="7,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="FilterMoreButton" Grid.Column="4" Content="更多" ContentTemplate="{StaticResource TaskMoreDots}"
+                    Width="34" Visibility="Collapsed" Click="FilterMore_Click" Style="{StaticResource FilterPill}"
+                    Margin="0" Padding="0" ToolTip="更多筛选与同步状态" AutomationProperties.Name="更多筛选与同步状态"/>
+        </Grid>
+        <AdornerDecorator Grid.Row="5">
+        <Grid>
+            <ScrollViewer x:Name="TaskScrollViewer" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          PreviewDragOver="TaskScrollViewer_PreviewDragOver">
+                <StackPanel x:Name="TasksPanel" Margin="0,2,7,0" Grid.IsSharedSizeScope="True"/>
+            </ScrollViewer>
+            <Border x:Name="EmptyState" Background="{DynamicResource Theme_FFFBFD}" BorderBrush="{DynamicResource Theme_F2E6F0}"
+                    BorderThickness="1" CornerRadius="19" VerticalAlignment="Top" Padding="16,10">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="♡" FontSize="20pt" Foreground="{DynamicResource Theme_E7A8C8}"
+                               HorizontalAlignment="Center" Margin="0,0,0,7"/>
+                    <TextBlock x:Name="EmptyText" Text="这里还空空的，写下第一件小事吧" TextWrapping="Wrap" TextAlignment="Center"
+                               Foreground="{DynamicResource Theme_9C8EA4}" HorizontalAlignment="Center"
+                               FontSize="13.25pt"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+        </AdornerDecorator>
+        <Border x:Name="UndoToast" Grid.RowSpan="6" Visibility="Collapsed"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                Background="{DynamicResource Theme_E7A8C8}" CornerRadius="15" Padding="15,8"
+                Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="UndoText" Foreground="{DynamicResource MoChiOnAccent}" VerticalAlignment="Center"/>
+                <Button Content="撤销" Click="UndoTask_Click" Margin="11,0,0,0"
+                        Style="{StaticResource PillButton}" Background="{DynamicResource Theme_E7A8C8}"
+                        Foreground="{DynamicResource MoChiOnAccent}" Padding="12,5"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
