@@ -37,6 +37,19 @@ internal static class PictureCatalog
                 yield return Assets + "/" + name;
     }
 
+    internal static byte[] Payload(string? root, string? file, bool strict = false)
+    {
+        if (root == null || file == null || !ValidAsset(file)) return [];
+        try
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(root, Assets, file));
+            if (Hash(bytes) + ".img" != file) throw new InvalidDataException("收藏图片校验未通过 " + file);
+            return bytes;
+        }
+        catch (Exception ex) when (!strict && ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { HealthLog.Note("收藏素材不可用", ex); return []; }
+    }
+
     internal static MediaPreferences Read(string path, bool migrate = false)
     {
         MediaPreferences value;
@@ -46,11 +59,10 @@ internal static class PictureCatalog
         bool legacy = false;
         foreach (var image in value.FavoriteAnime ?? [])
         {
-            if (image.Asset is not { } file) { legacy = true; continue; }
-            if (!ValidAsset(file)) throw new InvalidDataException("收藏图片路径无效");
-            var data = File.ReadAllBytes(Path.Combine(root, Assets, file));
-            if (Hash(data) + ".img" != file) throw new InvalidDataException("收藏图片校验未通过 " + file);
-            image.ImageData = data;
+            if (image.Asset is not { } file) { legacy |= image.HasPayload; continue; }
+            if (!ValidAsset(file) && !migrate) throw new InvalidDataException("收藏图片路径无效");
+            if (!migrate) Payload(root, file, true);
+            image.Bind(root, file);
         }
         if (legacy && migrate)
         {
@@ -70,15 +82,17 @@ internal static class PictureCatalog
 
     internal static void Write(Stream stream, string root, MediaPreferences value)
     {
-        string Save(AnimeFavorite image)
+        string? Save(AnimeFavorite image)
         {
+            if (image.Asset is { } saved && image.AssetRoot == root) return saved;
             byte[] data = image.ImageData;
+            if (data.Length == 0) return image.Asset;
             string name = Hash(data) + ".img";
             var folder = Path.Combine(root, Assets);
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, name);
             var existing = new FileInfo(path);
-            if (existing.Exists && existing.Length == data.LongLength && (image.Asset == name || Hash(File.ReadAllBytes(path)) + ".img" == name)) return name;
+            if (existing.Exists && existing.Length == data.LongLength && (image.Asset == name || Hash(File.ReadAllBytes(path)) + ".img" == name)) { image.Bind(root, name); return name; }
             var temp = path + "." + Guid.NewGuid().ToString("N");
             try
             {
@@ -87,7 +101,7 @@ internal static class PictureCatalog
                 File.Move(temp, path, true);
             }
             finally { MediaPreferencesFile.Discard(temp); }
-            image.Asset = name;
+            image.Bind(root, name);
             return name;
         }
         JsonSerializer.Serialize(stream, new
@@ -183,7 +197,7 @@ public partial class MainWindow
                     var f = x.Image;
                     var existing = list.FirstOrDefault(e => SameAnime(e.Item.MediaId, e.Item.Title, f.MediaId, f.Title)).Item;
                     var i = existing ?? new HistoryImage { MediaId = f.MediaId, Title = f.Title };
-                    return new PictureCatalog.Row(MediaHistoryStore.ViewedImageKey(i), PictureCatalog.Assets + "/" + PictureCatalog.Hash(f.ImageData) + ".img", f.SourcePage, f.Title, true, true, x.Blocked);
+                    return new PictureCatalog.Row(MediaHistoryStore.ViewedImageKey(i), PictureCatalog.Assets + "/" + (f.Asset ?? PictureCatalog.Hash(f.ImageData) + ".img"), f.SourcePage, f.Title, true, true, x.Blocked);
                 }).Concat(list.Select(x => new PictureCatalog.Row(MediaHistoryStore.ViewedImageKey(x.Item), history.CatalogPath(x.Item), x.Item.SourcePage, x.Item.Title, x.Liked, x.Viewed || x.Blocked || x.Liked, x.Blocked)));
                 var detached = blocked.Where(b => !list.Any(x => SameAnime(x.Item.MediaId, x.Item.Title, b.MediaId, b.Title)))
                     .Select(b => new PictureCatalog.Row(MediaHistoryStore.ViewedImageKey(new HistoryImage { MediaId = b.MediaId, Title = b.Title }), "", "", b.Title, false, true, true));

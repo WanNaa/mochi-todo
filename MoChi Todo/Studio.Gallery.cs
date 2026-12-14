@@ -82,7 +82,7 @@ public partial class MainWindow
         {
             if (token.IsCancellationRequested) return null;
             var thumb = await Task.Run(() => DecodeBanner(picture.Read(), 340));
-            if (thumbs.Count >= 160) thumbs.Remove(thumbs.Keys.First());
+            if (thumbs.Count >= (GC.GetGCMemoryInfo().MemoryLoadBytes > GC.GetGCMemoryInfo().HighMemoryLoadThresholdBytes * .85 ? 40 : 160)) thumbs.Remove(thumbs.Keys.First());
             thumbs[key] = thumb; return thumb;
         }
         catch (Exception) { return null; }

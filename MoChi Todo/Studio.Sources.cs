@@ -27,14 +27,15 @@ public partial class MainWindow
     private void ProviderResult(string key, bool ok, long start)
     {
         if (exitRequested || importing) return;
-        SaveStudio(s => s.Stats[key] = NextStats(s.Stats.GetValueOrDefault(key), ok, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, DateTimeOffset.Now));
+        Studio.Stats[key]=NextStats(Studio.Stats.GetValueOrDefault(key),ok,(long)Stopwatch.GetElapsedTime(start).TotalMilliseconds,DateTimeOffset.Now);
+        statsDirty=true;
     }
     private IEnumerable<string> SourceOrder(string? key = null)
     {
         var enabled = EnabledImageSources().Distinct();
         if (!string.IsNullOrEmpty(key)) return enabled.Where(x => x == key);
         return enabled.Where(x => Studio.Stats.GetValueOrDefault(x)?.Retry > DateTimeOffset.Now ? false : true)
-            .OrderBy(x => -Math.Log(Math.Max(1e-12, Random.Shared.NextDouble())) / Math.Clamp(Studio.Weights.GetValueOrDefault(x, 1), 1, 10));
+            .OrderBy(x => -Math.Log(Math.Max(1e-12, Random.Shared.NextDouble())) / (Math.Clamp(Studio.Weights.GetValueOrDefault(x, 1), 1, 10)*Affinity(x)));
     }
     private static FileInfo[] PoolFiles() => !Directory.Exists(PoolFolder) ? [] : new DirectoryInfo(PoolFolder).GetFiles("*.json")
         .Where(f => f.Name.Length == 69 && f.Name[..64].All(Uri.IsHexDigit)).OrderBy(f => f.LastWriteTimeUtc).ToArray();
@@ -56,7 +57,7 @@ public partial class MainWindow
     }
     private async void FillPool()
     {
-        if (filling || Studio.Pool <= 0 || exitRequested || importing || !NetworkAllowed()) return;
+        if (suspended || LowSpace() || filling || Studio.Pool <= 0 || exitRequested || importing || !NetworkAllowed()) return;
         filling = true;
         try
         {
@@ -65,7 +66,7 @@ public partial class MainWindow
             if (quota <= 0) return;
             Directory.CreateDirectory(PoolFolder);
             if (mediaHistory is { } store) await store.LoadLegacyOnlineImageHashesAsync();
-            while (quota-- > 0 && !exitRequested && !importing && Studio.Pool > 0)
+            while (quota-- > 0 && !LowSpace() && !exitRequested && !importing && Studio.Pool > 0)
             {
                 var source = SourceOrder().FirstOrDefault(k => imagePlaylists?.IsArtist(k) != true);
                 if (source == null) return;

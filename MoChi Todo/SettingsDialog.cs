@@ -108,6 +108,7 @@ public sealed partial class SettingsDialog : Window
         close.Click += (_, _) => Close();
         Grid.SetRow(close, 2);
         root.Children.Add(close);
+        AddNavigationTools(root);
         Content = root;
         if (cloudSync is { } scheduleCloud)
         {
@@ -143,6 +144,7 @@ public sealed partial class SettingsDialog : Window
             case 3: RenderAppearance(); break;
             case 4: RenderData(); break;
         }
+        ExtraActions(section);
         rendering = false;
     }
 

@@ -135,6 +135,7 @@ public static class ThemeManager
     public static SolidColorBrush Brush(Color original) => Brush(
         $"#{original.R:X2}{original.G:X2}{original.B:X2}");
 
+    internal static Func<ThemePalette,ThemePalette>? Custom;
     private static bool dark;
     public static void Apply(string? key, string? brightness = "light")
     {
@@ -143,6 +144,7 @@ public static class ThemeManager
                 "AppsUseLightTheme", 1) is int light && light == 0;
         Active = Array.Find(Presets, preset => preset.Key == key) ?? Presets[0];
         palette = dark ? Active.Dark : Active.Light;
+        if(Custom!=null)palette=Custom(palette);
         for (int i = tracked.Count - 1; i >= 0; i--)
         {
             var item = tracked[i];
@@ -192,7 +194,7 @@ public static class ThemeManager
             "#A99DAF" or "#B5AABA" or "#B8A7BA" or "#9478A0" or
             "#AC81A5" or "#AA9BB2" => palette.Muted,
             "#B6658B" or "#A55E87" or "#8F5A8A" => palette.AccentStrong,
-            _ when !dark && Active.Key == "sakura" => original,
+            _ when Custom==null && !dark && Active.Key == "sakura" => original,
             "#FFF9FC" => palette.Base,
             "#FFFFFF" or "#FFFDFE" or "#FFFBFD" or "#FFFAFD" or
             "#E8FFF9FC" => palette.Surface,

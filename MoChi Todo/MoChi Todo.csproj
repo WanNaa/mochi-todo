@@ -12,7 +12,7 @@
     <RootNamespace>MoChiTodo</RootNamespace>
     <Product>MoChi Todo</Product>
     <AssemblyTitle>MoChi Todo</AssemblyTitle>
-    <Version>1.7.1</Version>
+    <Version>1.8.3</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,6 +22,8 @@
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="8.0.12" />
     <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.10" />
     <EmbeddedResource Include="mochi_library.sql" />
+    <EmbeddedResource Include="Pets/NatsukiMinamiya.png" LogicalName="MoChiTodo.Pets.NatsukiMinamiya.png" />
+    <EmbeddedResource Include="Pets/VictoriqueDeBlois.png" LogicalName="MoChiTodo.Pets.VictoriqueDeBlois.png" />
   </ItemGroup>
 
 </Project>

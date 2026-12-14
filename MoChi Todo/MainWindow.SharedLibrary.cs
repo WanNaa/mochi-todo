@@ -56,7 +56,7 @@ public partial class MainWindow
                 var block=mediaPreferences.BlockedAnime.FirstOrDefault(i=>SameAnime(i.MediaId,i.Title,id,title));
                 bool blocked=block!=null;
                 if(preview.Length==0 && (!blocked||liked) && (item!=null||favorite!=null)){
-                    try{var bytes=favorite?.ImageData is {Length:>0} b?b:mediaHistory.ReadImage(item!);preview=Convert.ToBase64String(Preview(bytes));}
+                    try{var bytes=favorite?.ImageData is {Length:>0} b?b:item != null ? mediaHistory.ReadImage(item) : throw new IOException();preview=Convert.ToBase64String(Preview(bytes));}
                     catch(Exception ex) when(ex is IOException or NotSupportedException or InvalidOperationException or ArgumentException){}
                 }
                 var data=new JsonObject{["Title"]=title,["Display"]=item?.DisplayTitle??old?["Display"]?.ToString()??title,["MediaId"]=id,
@@ -87,7 +87,7 @@ public partial class MainWindow
             if(changed)NotifyCatalogSaved();
         }); }catch(Exception e){libraryStatus="共享资料整理失败 · "+e.Message;}
     }
-    private bool ReceiveLibrary(List<ShelfRow> rows)
+    private bool ReceiveLibrary(List<ShelfRow> rows, string origin)
     {
         if(shelf==null || rows.Count==0)return false;
         var newer=rows.Where(r=>string.CompareOrdinal(r.Version,shelf.VersionOf(r.Key))>0).ToList();
@@ -146,7 +146,9 @@ public partial class MainWindow
                     }
                 });
             }
+            var knownBefore=newer.Where(r=>shelf.Get(r.Key)!=null).Select(r=>r.Key).ToHashSet();
             shelf.Merge(newer);
+            ReportShelf(origin,newer,knownBefore.Contains);
             if(IsSmart && CurrentSmart==null)listFilter=null;TaskListInput.ItemsSource=null;Refresh();UpdateMediaButtons();
             if(currentSaying is {} q && mediaPreferences.BlockedQuotes.Contains(q.Text))_ = LoadSayingAsync(true);
             if(currentAnime is {} a && IsBlockedImage(a)) RefreshAnime_Click(this,new RoutedEventArgs());
@@ -193,7 +195,9 @@ public partial class MainWindow
             if (appSettings?.State.SyncLibrary == false) return LibraryExchange.Complete;
             if (!CloudExchangeAvailable || cloud.Session?.UserId != session.UserId ||
                 (!fromCloudDialog && ModalBlocksSync) || dragAdorner is not null) return LibraryExchange.Deferred;
-            if(ReceiveLibrary(reply.Rows))phoneSync?.Changes.Advance();
+            if(ReceiveLibrary(reply.Rows,"云端接收"))phoneSync?.Changes.Advance();
+            ReportShelf("云端发送",packet.Rows.Where(r=>reply.Known.GetValueOrDefault(r.Key)==r.Version),cloudLibraryVersions.ContainsKey);
+            if(reply.Rows.Count+packet.Rows.Count>0) HealthLog.Note($"云资料库  发送 {packet.Rows.Count} 接收 {reply.Rows.Count} 其中移除 {reply.Rows.Count(x=>x.Value==null)}");
             bool sent=packet.Rows.Any(r=>reply.Known.GetValueOrDefault(r.Key)==r.Version);
             if(sent)_=CloudWakeListener.PublishAsync(session,true);
             cloudLibraryVersions=reply.Known;
@@ -202,8 +206,8 @@ public partial class MainWindow
                 return LibraryExchange.More;
             if (appSettings?.State.SyncTasks == false) cloud.RememberLibrarySuccess();
             return LibraryExchange.Complete;
-        }catch(HttpRequestException ex) when(ex.StatusCode==HttpStatusCode.NotFound){libraryStatus="云资料库待初始化 · 运行 mochi_library.sql";libraryRetry=DateTimeOffset.UtcNow.AddMinutes(1);}
-        catch(Exception){libraryStatus="云资料库稍后重试";libraryRetry=DateTimeOffset.UtcNow.AddSeconds(30);}
+        }catch(HttpRequestException ex) when(ex.StatusCode==HttpStatusCode.NotFound){HealthLog.Note("云资料库尚未初始化 HTTP 404",ex);libraryStatus="云资料库待初始化 · 运行 mochi_library.sql";libraryRetry=DateTimeOffset.UtcNow.AddMinutes(1);}
+        catch(Exception ex){HealthLog.Note("资料库同步失败",ex);libraryStatus="云资料库稍后重试";libraryRetry=DateTimeOffset.UtcNow.AddSeconds(30);}
         return LibraryExchange.Deferred;
     }
 }

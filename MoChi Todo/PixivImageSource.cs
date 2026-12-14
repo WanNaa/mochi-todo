@@ -247,6 +247,18 @@ internal static class PixivImageSource
 
             Uri? regular = body.TryGetProperty("urls", out var urls) && urls.ValueKind == JsonValueKind.Object
                 ? ImageUrl(Field(urls, "regular")) : null;
+            if (urls.ValueKind == JsonValueKind.Object && ImageUrl(Field(urls,"original")) is {} full && full != regular)
+            {
+                using var prefer = CancellationTokenSource.CreateLinkedTokenSource(token);
+                prefer.CancelAfter(TimeSpan.FromSeconds(3));
+                try
+                {
+                    var high = await ReadAsync(full,page,"image/",prefer.Token).ConfigureAwait(false);
+                    if (high is {Length: > 0}) return high;
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+                catch (HttpRequestException) { }
+            }
             byte[]? image = regular == null ? null : regular == master && earlyDownload != null
                 ? await earlyDownload.ConfigureAwait(false) : await ReadAsync(regular, page, "image/", token).ConfigureAwait(false);
             return image ?? await ReadAsync(work.Preview, page, "image/", token).ConfigureAwait(false);

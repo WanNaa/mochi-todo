@@ -51,7 +51,7 @@ public partial class MainWindow
     {
         var day = DateOnly.FromDateTime(now.LocalDateTime);
         (Guid Id, DateTimeOffset At, string Title)? reminder = next is { } item
-            ? (item.Task.Id, item.At.ToLocalTime(), appSettings?.State.ShowReminderText == false ? "待办提醒" : item.Task.Text)
+            ? (item.Task.Id, item.At.ToLocalTime(), (presenting || appSettings?.State.ShowReminderText == false) ? "待办提醒" : item.Task.Text)
             : null;
         if (reminder == headerReminder && day == headerDay) return;
         headerReminder = reminder;
@@ -215,7 +215,8 @@ public partial class MainWindow
 
     private void ShowReminderToast(TodoTask task, long stamp)
     {
-        string body = appSettings?.State.ShowReminderText == false ? "你有一项待办到期" : task.Text;
+        PetBubble("待办到期");
+        string body = (presenting || appSettings?.State.ShowReminderText == false) ? "你有一项待办到期" : task.Text;
         bool silent = appSettings?.State.ReminderSound == false;
         try
         {

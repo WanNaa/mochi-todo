@@ -236,11 +236,11 @@ internal sealed partial class PlaylistImageViewer : Window
             dislike.Click += async (_, _) => await DislikeImageAsync(refresh);
             undoDislike.Click += async (_, _) => await UndoViewerDislikeAsync();
         }
-        Loaded += (_, _) => ShowImage(index);
+        SetupReading(index);
         StateChanged += (_, _) => RecordDisplayedImage();
         Closed += (_, _) =>
         {
-            closed = true;
+            closed = true; EndReading();
             CancelDelayedPageClick();
             image.BeginAnimation(Image.SourceProperty, null);
             if (reviewStatesBeforeViewing.Count > 0) main?.MarkImagesViewed(reviewStatesBeforeViewing.Keys);
@@ -273,6 +273,8 @@ internal sealed partial class PlaylistImageViewer : Window
                 }
                 return;
             }
+            if (e.Key==Key.Space && Keyboard.Modifiers==ModifierKeys.None && main!=null && !main.Studio.Keys.ContainsValue("Space") && !main.Studio.Keys.ContainsKey("like"))
+            { if(!e.IsRepeat && like.IsEnabled)like.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));e.Handled=true;return; }
             if (HandleStudioKey(e)) { e.Handled = true; return; }
             if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
                 e.Key is Key.Add or Key.OemPlus or Key.Subtract or Key.OemMinus or Key.D0 or Key.NumPad0 or Key.D1 or Key.NumPad1)
@@ -296,7 +298,7 @@ internal sealed partial class PlaylistImageViewer : Window
                 case Key.End: JumpToImage(pages.Count - 1); break;
                 case Key.Left: ShowImage(currentIndex - 1); break;
                 case Key.Right: ShowImage(currentIndex + 1); break;
-                case Key.Escape: Close(); break;
+                case Key.Escape: if (slides.IsEnabled) StopSlides(); else Close(); break;
                 default: return;
             }
             e.Handled = true;
@@ -670,6 +672,12 @@ internal sealed partial class PlaylistImageViewer : Window
             return;
         }
 
+        if (enteringSet && !feedbackSet && currentImage is {} visible &&
+            pages.FindIndex(x=>ImageKey(x)==ImageKey(visible)) is >=0 and var match)
+        {
+            ShowImage(match);
+            return;
+        }
         if (enteringSet && !feedbackSet && ResumeIndex() is >=0 and var resume)
         {
             ShowImage(resume);
@@ -974,6 +982,7 @@ internal sealed partial class PlaylistImageViewer : Window
         validation.Visibility = Visibility.Collapsed;
         UpdatePager(index);
         bool alreadyDisplayed = ReferenceEquals(currentImage, entry) && !blockedImageHidden;
+        if(index!=currentIndex) direction=index<currentIndex?-1:1;
         currentIndex = index;
         if (alreadyDisplayed) { RecordDisplayedImage(); return; }
         currentImage = entry;
@@ -983,7 +992,7 @@ internal sealed partial class PlaylistImageViewer : Window
         refreshNotice.Visibility = Visibility.Collapsed;
         status.Text = "正在载入图片…";
         status.Visibility = Visibility.Visible;
-        if (!loading) _ = LoadCurrentAsync();
+        _ = LoadPage(entry);
     }
 
     private void HideBlockedImage(string message)
@@ -1008,52 +1017,6 @@ internal sealed partial class PlaylistImageViewer : Window
         UpdateFeedback();
     }
 
-    private async Task LoadCurrentAsync()
-    {
-        loading = true;
-        try
-        {
-            while (!closed && !blockedImageHidden && currentImage is { } requested)
-            {
-                BitmapSource? bitmap = null;
-                BitmapSource? enhanced = null;
-                ObjectAnimationUsingKeyFrames? motion = null;
-                byte[]? bytes = null;
-                try
-                {
-                    (bytes, bitmap, enhanced, motion) = await Task.Run(() =>
-                    {
-                        var original = requested.Read();
-                        using var input = new MemoryStream(original, writable: false);
-                        var decoded = AttachmentPictures.Read(input, 4096);
-                        return (original, decoded, CreateSharpenedCover(requested.Item, decoded), GifPlayback.Create(original));
-                    });
-                }
-                catch (Exception)
-                {
-                    // A missing or damaged file must still allow navigation to its neighbours.
-                }
-                if (closed || blockedImageHidden) return;
-                if (!ReferenceEquals(requested, currentImage)) continue;
-                zoomBitmap = bitmap;
-                sharpenedCover = enhanced;
-                image.Source = bitmap;
-                if (motion != null) image.BeginAnimation(Image.SourceProperty, motion);
-                UpdateZoomTools();
-                displayedBytes = bytes;
-                UpdateFeedback();
-                if (bitmap is null) status.Text = "无法打开这张图片，文件可能已被移动或损坏。";
-                else
-                {
-                    status.Visibility = Visibility.Collapsed;
-                    RecordDisplayedImage();
-                }
-                return;
-            }
-        }
-        finally { loading = false; }
-    }
-
     private void RecordDisplayedImage()
     {
         if (main is null || zoomBitmap is null || !IsVisible || WindowState == WindowState.Minimized || currentImage is not { } entry)
@@ -1061,7 +1024,7 @@ internal sealed partial class PlaylistImageViewer : Window
 
         // Feedback can still change while the viewer is open. Keep review membership stable until it closes.
         var key = MediaHistoryStore.ViewedImageKey(entry.Item);
-        TrackImage(key);
+        TrackImage(key); RememberSession(key);
         if (!reviewStatesBeforeViewing.ContainsKey(key)) reviewStatesBeforeViewing.Add(key, IsReviewed(entry));
     }
 

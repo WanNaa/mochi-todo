@@ -17,13 +17,44 @@ internal sealed record PetPackage(string Id, string Name, string? Sheet)
 {
     internal static readonly PetPackage Mochi = new("", "糯米团子", null);
 
+    internal static readonly PetPackage Natsuki = BuiltInPortrait("mochi-natsuki-minamiya", "Natsuki Minamiya", "NatsukiMinamiya");
+    internal static readonly PetPackage Victorique = BuiltInPortrait("mochi-victorique-de-blois", "Victorique de Blois", "VictoriqueDeBlois");
+
+    private static PetPackage BuiltInPortrait(string id, string name, string resource) => new(id, name, null)
+    {
+        Portrait = new Lazy<BitmapSource>(() =>
+        {
+            using var stream = typeof(PetPackage).Assembly.GetManifestResourceStream($"MoChiTodo.Pets.{resource}.png")
+                ?? throw new FileNotFoundException("找不到内置桌宠立绘");
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.StreamSource = stream;
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelHeight = 704;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        })
+    };
+
+    // Portraits have no animation timer, gesture tracks or automatic movement.
+    private Lazy<BitmapSource>? Portrait { get; init; }
+    internal bool HasArtwork => Sheet != null || Portrait != null;
+    internal bool IsPortrait => Portrait != null;
+    internal PetArtwork LoadArtwork()
+    {
+        if (Portrait != null) return new PetArtwork(Portrait.Value, null);
+        var frames = new PetFrames(Sheet ?? throw new InvalidOperationException("没有图片素材"));
+        return new PetArtwork(frames[PetMotion.Idle, 0], frames);
+    }
+
     internal static PetPackage[] Discover(string? folder = null)
     {
         var home = Environment.GetEnvironmentVariable("CODEX_HOME");
         if (string.IsNullOrWhiteSpace(home))
             home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
         folder ??= Path.Combine(home, "pets");
-        var pets = new List<PetPackage> { Mochi };
+        var pets = new List<PetPackage> { Mochi, Natsuki, Victorique };
         if (!Directory.Exists(folder)) return pets.ToArray();
         try
         {
@@ -36,6 +67,10 @@ internal sealed record PetPackage(string Id, string Name, string? Sheet)
                     using var doc = JsonDocument.Parse(File.ReadAllText(manifest.FullName));
                     var json = doc.RootElement;
                     string id = Path.GetFileName(dir);
+                    // Keep the original empty selection ID and the customizable native renderer
+                    // for 糯米团子 when its Codex copy is installed alongside the other pets.
+                    if (id.Equals("mochi-dango", StringComparison.OrdinalIgnoreCase) ||
+                        pets.Any(p => id.Equals(p.Id, StringComparison.OrdinalIgnoreCase))) continue;
                     string name = json.TryGetProperty("displayName", out var label) ? label.GetString()?.Trim() ?? "" : "";
                     string? file = json.TryGetProperty("spritesheetPath", out var sheet) ? sheet.GetString() : "spritesheet.webp";
                     if (string.IsNullOrEmpty(file) || file != Path.GetFileName(file) || file.Contains(':') ||
@@ -56,6 +91,17 @@ internal sealed record PetPackage(string Id, string Name, string? Sheet)
         if (state.PetId == null && !state.Pet)
             return choices.FirstOrDefault(x => x.Name.Equals("Inori", StringComparison.OrdinalIgnoreCase)) ?? Mochi;
         return choices.FirstOrDefault(x => x.Id == state.PetId) ?? Mochi;
+    }
+}
+
+internal sealed record PetArtwork(BitmapSource Image, PetFrames? Frames)
+{
+    internal PetPlayer? Attach(Image target)
+    {
+        if (Frames != null) return new PetPlayer(Frames, target);
+        RenderOptions.SetBitmapScalingMode(target, BitmapScalingMode.HighQuality);
+        target.Source = Image;
+        return null;
     }
 }
 
@@ -153,6 +199,11 @@ internal sealed class PetPlayer : IDisposable
     {
         target.Source = frames[Motion, column];
         timer.Interval = TimeSpan.FromMilliseconds(PetFrames.Timing[(int)Motion][column]);
+    }
+    internal void Pause(bool value)
+    {
+        if (value) timer.Stop();
+        else if (!timer.IsEnabled) timer.Start();
     }
     public void Dispose()
     {

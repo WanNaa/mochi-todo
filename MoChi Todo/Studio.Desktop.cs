@@ -43,8 +43,9 @@ public partial class MainWindow
                 !int.TryParse(rest.Text, out restMinutes) || restMinutes is < 0 or > 60)
             { MessageBox.Show("请在范围内输入整数分钟。"); continue; }
             var t = pick.SelectedIndex > 0 ? items[pick.SelectedIndex - 1] : null;
+            if (t != null && WaitingOn(t) != null) { MessageBox.Show("请先完成前置任务。"); continue; }
             focusTarget = t?.Id ?? Guid.Empty; focusTitle = t?.Text ?? "自由专注"; focusList = t?.ListName ?? "收件箱";
-            resting = false; clock.Restart(); ShowFocus(); break;
+            resting = false; offsetSeconds = 0; focusId=Guid.NewGuid(); clock.Restart(); CheckpointFocus(); ShowFocus(); break;
         }
     }
     private void ShowFocus()
@@ -52,12 +53,12 @@ public partial class MainWindow
         if (focusWindow != null) { focusWindow.WindowState = WindowState.Normal; focusWindow.Activate(); return; }
         var body = new StackPanel { Margin = new Thickness(18), HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 520 };
         var cover = mediaPreferences.FavoriteAnime.OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
-        if (cover != null) try { body.Children.Add(new Image { Source = DecodeBanner(cover.ImageData, 960), Height = 165, Stretch = Stretch.Uniform }); } catch (Exception) { }
+        if (cover != null && !presenting) try { body.Children.Add(new Image { Source = DecodeBanner(cover.ImageData, 960), Height = 165, Stretch = Stretch.Uniform }); } catch (Exception) { }
         var heading = Line(focusTitle, 19); heading.TextAlignment = TextAlignment.Center; body.Children.Add(heading);
         timerLabel = Line("", 42); timerLabel.TextAlignment = TextAlignment.Center; body.Children.Add(timerLabel);
         var quote = mediaPreferences.FavoriteQuotes.OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
-        if (quote != null) body.Children.Add(Line(quote.Text));
-        pause = ToolButton("暂停", () => { if (clock.IsRunning) clock.Stop(); else clock.Start(); TickFocus(); });
+        if (quote != null && !presenting) body.Children.Add(Line(quote.Text));
+        pause = ToolButton("暂停", () => { if (clock.IsRunning) clock.Stop(); else clock.Start(); CheckpointFocus(); TickFocus(); });
         var buttons = Bar(pause, ToolButton("结束", () => StopFocus()), ToolButton("收起", () => focusWindow?.Close()));
         buttons.HorizontalAlignment = HorizontalAlignment.Center; body.Children.Add(buttons);
         var win = ToolWindow("专注", Scroll(body), 515);
@@ -67,9 +68,10 @@ public partial class MainWindow
     }
     private void CommitFocus()
     {
-        int seconds = Math.Min((int)clock.Elapsed.TotalSeconds, focusMinutes * 60);
+        int seconds = Math.Min((int)clock.Elapsed.TotalSeconds + offsetSeconds, focusMinutes * 60);
         if (!resting && seconds > 0 && focusTarget is { } id)
-            SaveStudio(s => s.Sessions.Add(new FocusEntry(id, focusList, DateTimeOffset.Now, seconds)));
+            SaveStudio(s => { if (!s.Sessions.Any(x=>x.Run==focusId)) s.Sessions.Add(new FocusEntry(id, focusList, DateTimeOffset.Now, seconds){ Run=focusId }); });
+        offsetSeconds=0; LocalState.Clear("focus");
     }
     private void StopFocus(bool refresh = true)
     {
@@ -82,10 +84,10 @@ public partial class MainWindow
     {
         DrawPet();
         if (focusTarget == null) { if (miniLabel != null) miniLabel.Text = "MoChi Todo"; return; }
-        int left = (resting ? restMinutes : focusMinutes) * 60 - (int)clock.Elapsed.TotalSeconds;
+        int left = (resting ? restMinutes : focusMinutes) * 60 - (int)clock.Elapsed.TotalSeconds - offsetSeconds;
         if (left <= 0)
         {
-            if (appSettings?.State.IsQuiet(DateTime.Now) != true)
+            if (!presenting && appSettings?.State.IsQuiet(DateTime.Now) != true)
                 NotifyStudio(resting ? "休息结束" : "专注完成", resting ? "准备好开始下一轮了吗？" : $"已专注 {focusMinutes} 分钟");
             if (resting || restMinutes == 0) { StopFocus(); return; }
             CommitFocus(); resting = true; clock.Restart(); left = restMinutes * 60; Refresh(); PetJump();
@@ -99,7 +101,7 @@ public partial class MainWindow
     {
         var w = new Window
         {
-            Title = name,
+            Title = name, Tag = name,
             Width = width,
             Height = height,
             ResizeMode = ResizeMode.NoResize,
@@ -107,16 +109,33 @@ public partial class MainWindow
             AllowsTransparency = true,
             Background = Brushes.Transparent,
             Topmost = Studio.Pin,
+            ShowActivated = false,
             ShowInTaskbar = false,
             Foreground = Ink
         };
         var area = SystemParameters.WorkArea;
         var point = Studio.Places.GetValueOrDefault(name, new Point(area.Right - width - 20, area.Bottom - height - 20));
-        w.Left = Math.Clamp(point.X, area.Left, Math.Max(area.Left, area.Right - width)); w.Top = Math.Clamp(point.Y, area.Top, Math.Max(area.Top, area.Bottom - height));
+        w.Left = point.X; w.Top = point.Y;
+        w.SourceInitialized += (_,_)=>ClampToScreen(w);
+        Point down = default;
         w.MouseLeftButtonDown += (_, e) =>
         {
-            if (e.Handled || e.LeftButton != MouseButtonState.Pressed) return;
+            down = e.GetPosition(w);
+            if (e.ClickCount==2 && w != mini && Studio.PetQuick) { e.Handled = true; OpenQuickAdd(); }
+        };
+        w.MouseMove += (_, e) =>
+        {
+            if (e.Handled || e.LeftButton != MouseButtonState.Pressed || Mouse.Captured != null ||
+                (e.GetPosition(w)-down).Length < 5) return;
+            down = e.GetPosition(w);
+            w.BeginAnimation(Window.LeftProperty,null);
             w.DragMove();
+            if(w!=mini && !Studio.PetSnap)
+            {
+                ClampToScreen(w);
+                SaveStudio(s => s.Places[name] = new Point(w.Left, w.Top));
+                return;
+            }
             var screen = System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(w).Handle).WorkingArea;
             var start = w.PointFromScreen(new Point(screen.Left, screen.Top));
             var end = w.PointFromScreen(new Point(screen.Right, screen.Bottom));
@@ -145,7 +164,7 @@ public partial class MainWindow
         void Resize(bool expanded)
         {
             if (!win.IsVisible) return;
-            var area = SystemParameters.WorkArea;
+            var area = MonitorArea(win);
             var h = expanded ? 290 : Math.Max(56, head.ActualHeight + 18);
             scroll.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
             if (win.Top + h > area.Bottom && win.Top < area.Bottom && win.Top >= area.Top) win.Top = area.Bottom - h;
@@ -155,6 +174,7 @@ public partial class MainWindow
         win.MouseLeave += (_, _) => { if (Studio.Fold) Resize(false); };
         win.Closed += (_, _) => { mini = null; miniList = null; miniLabel = null; };
         win.Show(); RefreshMini(); Resize(!Studio.Fold);
+        if(presenting)win.Hide();
     }
     private void RefreshMini()
     {
@@ -173,7 +193,9 @@ public partial class MainWindow
     private void PetJump()
     {
         lastActive = DateTime.Now;
-        if (pet == null) return;
+        if (pet == null || Studio.Motion==0 || !Studio.PetReacts) return;
+        foreach(var p in companions.Values)p?.Gesture(PetMotion.Jump);
+        if (shownPet?.IsPortrait == true) return;
         if (petPlayer != null) { petPlayer.Gesture(PetMotion.Jump); return; }
         bounce.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -19, TimeSpan.FromMilliseconds(200)) { AutoReverse = true, RepeatBehavior = new RepeatBehavior(2), EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
     }
@@ -181,14 +203,15 @@ public partial class MainWindow
     {
         if (pet == null) return;
         string state = resting ? "休息啦" : focusTarget != null ? "专注中" : DateTime.Now - lastActive > TimeSpan.FromMinutes(5) ? "z Z" : "";
-        if (petPlayer != null)
+        if (petBadge != null)
         {
             UpdatePetStatus(!resting && focusTarget != null && !clock.IsRunning ? "已暂停" : state);
             return;
         }
+        if(bubbleUntil>DateTime.Now)state=bubbleText;
         if (state == petStatus && pet.Content != null) return;
         petStatus = state;
-        var c = new Canvas { RenderTransform = bounce }; pet.Content = c;
+        var c = new Canvas { RenderTransform = bounce, LayoutTransform = new ScaleTransform(Studio.PetSize / 100d, Studio.PetSize / 100d) }; pet.Content = c;
         void Place(UIElement el, double x, double y) { Canvas.SetLeft(el, x); Canvas.SetTop(el, y); c.Children.Add(el); }
         void Dot(double x, double y, double w, double h, Brush fill) => Place(new Ellipse { Fill = fill, Width = w, Height = h }, x, y);
         var dark = new SolidColorBrush(Color.FromRgb(73, 45, 65));

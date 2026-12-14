@@ -1,5 +1,7 @@
 # MoChi Todo
 
+> **开发分支 · 1.8.3**　此版本尚未发布。下方下载链接和截图对应 [稳定版 1.7.1](https://github.com/WanNaa/mochi-todo/tree/main)。开发版新增的功能见[更新日志](CHANGELOG.md)。
+
 一款可离线使用的 Windows 桌面待办应用。用清单和日历安排任务，在看板上拖动卡片跟进进度，专注时只留下桌面小窗。也可以把喜欢的图片做成轮播横幅，搭配每日一言。
 
 **[下载 Windows x64 版](https://github.com/WanNaa/mochi-todo/releases/download/v1.7.1/MoChi-Todo-1.7.1-win-x64.zip)** · [v1.7.1 发行页](https://github.com/WanNaa/mochi-todo/releases/tag/v1.7.1) · [使用说明](MoChi%20Todo/使用说明.md) · [更新日志](CHANGELOG.md) · [云同步配置](docs/cloud-sync.md)

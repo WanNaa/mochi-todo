@@ -181,19 +181,23 @@ public sealed class AppSettingsStore
         State.Normalize();
     }
 
+    private string? lastWritten;
     public void Change(Action<AppSettings> change)
     {
         string previous = JsonSerializer.Serialize(State);
-        change(State);
-        State.Normalize();
         try
         {
+            change(State);
+            State.Normalize();
+            string current = JsonSerializer.Serialize(State);
+            if(current==previous && lastWritten==current && File.Exists(path))return;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temp = path + ".tmp";
             try
             {
-                File.WriteAllText(temp, JsonSerializer.Serialize(State));
+                File.WriteAllText(temp, current);
                 File.Move(temp, path, true);
+                lastWritten=current;
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }

@@ -672,7 +672,7 @@
                         <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False"
                                IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
                                PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
-                               PopupAnimation="Fade">
+                               PopupAnimation="{DynamicResource MoChiPopupMotion}">
                             <Border Background="{DynamicResource Theme_FFFFFF}" BorderBrush="{DynamicResource Theme_E9DDEB}" BorderThickness="1"
                                     CornerRadius="11" Padding="4" Margin="0,3,0,0"
                                     MinWidth="{Binding ActualWidth,

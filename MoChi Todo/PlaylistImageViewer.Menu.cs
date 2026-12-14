@@ -29,6 +29,10 @@ internal sealed partial class PlaylistImageViewer
         CancelDelayedPageClick();
         var sourceVisibility = ImageSourceUri(entry.Item) is null ? Visibility.Collapsed : Visibility.Visible;
         openImageSource.Visibility = copyImageSource.Visibility = imageSourceSeparator.Visibility = sourceVisibility;
+        var artist = main?.PictureArtist(entry.Item);
+        artistAction.Visibility = string.IsNullOrWhiteSpace(artist) ? Visibility.Collapsed : Visibility.Visible;
+        artistAction.Header = (main?.Studio.Followed.Contains(artist!) == true ? "取消关注 " : "关注 ") + artist;
+        main?.CustomizeMenu(image.ContextMenu!);
         menuZoomFit.IsEnabled = zoomFit.IsEnabled;
         menuZoomActual.IsEnabled = zoomTools.IsEnabled;
     }

@@ -139,14 +139,7 @@ internal sealed partial class PlaylistImageViewer
             case "forward": MoveTrail(1); break;
             case "save": if (displayedBytes != null) SaveImage_Click(this, new RoutedEventArgs()); break;
             case "search": main.GlobalSearch(this); break;
-            case "full":
-                if (!immersive)
-                {
-                    savedStyle = WindowStyle; savedState = WindowState; WindowState = WindowState.Normal;
-                    WindowStyle = WindowStyle.None; WindowState = WindowState.Maximized;
-                }
-                else { WindowState = WindowState.Normal; WindowStyle = savedStyle; WindowState = savedState; }
-                immersive = !immersive; break;
+            case "full": ToggleImmersive(); break;
         }
         return true;
     }

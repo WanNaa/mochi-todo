@@ -109,6 +109,11 @@
                        ContextMenuOpening="Image_ContextMenuOpening">
                     <Image.ContextMenu>
                         <ContextMenu>
+                            <MenuItem Header="图片信息…" Click="Details_Click"/>
+                            <MenuItem x:Name="artistAction" Header="关注画师" Click="Follow_Click"/>
+                            <MenuItem Header="左右对比…" Click="Compare_Click"/>
+                            <MenuItem Header="幻灯片播放…" Click="Slides_Click"/>
+                            <Separator/>
                             <MenuItem Header="图片另存为…" Click="SaveImage_Click"/>
                             <MenuItem Header="复制图片" Click="CopyImage_Click"/>
                             <Separator x:Name="imageSourceSeparator"/>

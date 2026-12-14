@@ -549,6 +549,7 @@ public partial class MainWindow : Window
             return null;
         bool syncTasks = appSettings?.State.SyncTasks != false;
         bool changed = false;
+        var incoming = request.Edits.Count>0 ? SnapshotTasks() : null;
         var reply = PhoneTaskSync.ApplyForScope(syncTasks, tasks, request, DateTimeOffset.Now, () =>
         {
             Save("局域网同步", false);
@@ -556,6 +557,7 @@ public partial class MainWindow : Window
             changed = true;
         });
         if (reply == null) return null;
+        if (incoming!=null) ReportChanges("局域网",incoming,tasks,reply.Conflicts.Count);
         if (changed)
         {
             ClearUndo();
@@ -577,8 +579,10 @@ public partial class MainWindow : Window
         if (appSettings?.State.SyncLibrary != false && shelf is not null && request.Library is {} packet)
         {
             FlushFeedbackLibrary();
-            if(ReceiveLibrary(packet.Rows)) NotifyCatalogSaved();
-            reply=reply with { Library=shelf.Packet(packet.Known) };
+            if(ReceiveLibrary(packet.Rows,"局域网接收")) NotifyCatalogSaved();
+            var outgoing=shelf.Packet(packet.Known);
+            ReportShelf("局域网响应",outgoing.Rows,key=>packet.Known?.ContainsKey(key)==true);
+            reply=reply with { Library=outgoing };
         }
         return PhoneSyncServer.Serialize(reply with { ChangeToken = phoneSync?.Changes.Current });
     }
@@ -639,7 +643,11 @@ public partial class MainWindow : Window
                         return false;
                     }
                     var merged = cloud.Merge(tasks, snapshot, edits, reply);
+                    var beforeMerge=SnapshotTasks();
                     ApplyCloudTasks(merged.Tasks);
+                    ReportChanges("云端接收",beforeMerge,merged.Tasks,reply.Conflicts.Count);
+                    foreach(var edit in edits.Where(x=>!reply.Conflicts.Contains(x.Id)))
+                        HealthLog.Note($"云端发送  {(edit.Task==null?"移除":edit.Base==null?"新增":"修改")}  {edit.Id:N}");
                     cloud.SaveLedger(merged.Ledger);
                     moreTasks = cloud.Plan(tasks).Count > 0;
                     cloud.RememberSuccess(reply.Tasks.Count, moreTasks);
@@ -657,8 +665,8 @@ public partial class MainWindow : Window
             cloud.Status = "部分资料待同步";
             return false;
         }
-        catch (HttpRequestException ex) when (ex.StatusCode is not null) { cloud.Status = ex.Message; return false; }
-        catch (Exception) { cloud.Status = "云同步暂未完成，本地修改仍在待办中"; return false; }
+        catch (HttpRequestException ex) when (ex.StatusCode is not null) { HealthLog.Note("同步失败 HTTP "+(int)ex.StatusCode.Value,ex); cloud.Status = ex.Message; return false; }
+        catch (Exception ex) { HealthLog.Note("云同步失败",ex);cloud.Status = "云同步暂未完成，本地修改仍在待办中"; return false; }
         finally { exchangeRunning = false; RefreshSyncSummary(); }
     }
 
@@ -1132,6 +1140,7 @@ public partial class MainWindow : Window
         if (!task.Done && task.Plan?.Stage is 1 or 2) parts.Add(task.Plan.Stage == 1 ? "进行中" : "等待中");
         if (appSettings?.State.Studio.Sessions.Where(x => x.Id == task.Id).Sum(x => x.Seconds) is > 0 and var seconds)
             parts.Add("专注 " + StudioClock.Duration(seconds));
+        WorkloadLabels(task,parts);
         if (!task.Done && task.ReminderAt!=null)
         {
             if(TaskFeatures.Alarm(task) is {} reminder)
@@ -1470,7 +1479,7 @@ public partial class MainWindow : Window
                 dropIndicator.Opacity = 0;
                 dropIndicator.Visibility = Visibility.Visible;
                 dropIndicator.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1,
-                    TimeSpan.FromMilliseconds(120)));
+                    TimeSpan.FromMilliseconds(Studio.Motion*60)));
             }
             dropIndicator.VerticalAlignment = placeAfter
                 ? VerticalAlignment.Bottom : VerticalAlignment.Top;
@@ -1628,6 +1637,7 @@ public partial class MainWindow : Window
 
     private void AnimateReorderedRows(Dictionary<TodoTask, double> oldPositions)
     {
+        if(Studio.Motion==0)return;
         TasksPanel.UpdateLayout();
         var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
         foreach (var row in TasksPanel.Children.OfType<Border>())
@@ -1640,7 +1650,7 @@ public partial class MainWindow : Window
             var transform = new TranslateTransform(0, offset);
             row.RenderTransform = transform;
             transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(offset, 0,
-                TimeSpan.FromMilliseconds(230)) { EasingFunction = easing });
+                TimeSpan.FromMilliseconds(Studio.Motion==1?100:230)) { EasingFunction = easing });
         }
     }
 
@@ -1907,6 +1917,7 @@ public partial class MainWindow : Window
         var existingIds = tasks.Select(task => task.Id).ToHashSet();
         var additions = package.Tasks.Where(task => !existingIds.Contains(task.Id)).ToList();
         string exported = package.ExportedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "未知";
+        if(!CompareImport(owner,source,package))return;
         var choice = MessageBox.Show(owner,
             $"导出时间　{exported}\n待办　{package.Tasks.Count} 条，其中 {additions.Count} 条为新记录\n" +
             $"收藏　{package.Favorites} 项　　历史图片　{package.MediaEntries} 张\n外观及应用设置　{(package.HasSettings ? "包含" : "未包含")}\n\n" +
@@ -2821,6 +2832,7 @@ public partial class MainWindow : Window
         if (IsBlockedImageHash(hash) || mediaHistory?.HasShownOnlineImageHash(hash) == true)
             return false;
 
+        if (Studio.NearDuplicates && SimilarSeen(bitmap)) return false;
         selected.Date = DateTime.Now.ToString("yyyy-MM-dd");
         selected.UpdatedAt = DateTimeOffset.UtcNow;
         DisplayAnime(selected, bitmap);
@@ -2829,6 +2841,7 @@ public partial class MainWindow : Window
         if (importing || exitRequested) return true;
         if (artist is null) RecordHistory(history => history.RecordAnime(selected));
         else RecordHistory(history => history.RecordArtistOnline(artist, hash));
+        if (artist == null && Studio.AutoFolders) Classify(mediaHistory?.FindAnime(selected.MediaId,selected.Title));
         if (ReferenceEquals(currentAnime, selected))
         {
             currentImageHistoryId = artist?.Id ?? mediaHistory?.FindAnime(selected.MediaId, selected.Title)?.Id;
@@ -2854,7 +2867,8 @@ public partial class MainWindow : Window
 
     private void ShowAnime(byte[] bytes, BitmapSource image, Guid? imageId)
     {
-        bool fade = currentAnime is not null && AnimeImage.Fill is ImageBrush;
+        if(Studio.AutoColor) ToneFrom(image);
+        bool fade = Studio.Motion>0 && currentAnime is not null && AnimeImage.Fill is ImageBrush;
         if (bannerGif != null && AnimeImage.Fill is ImageBrush previous)
             previous.BeginAnimation(ImageBrush.ImageSourceProperty, null);
         bannerGif = null;
@@ -2868,10 +2882,10 @@ public partial class MainWindow : Window
         AnimeImage.Fill = brush;
         CatCanvas.Visibility = Visibility.Collapsed;
         int version = ++imageAnimationVersion;
-        if (GifPlayback.IsGif(bytes)) _ = PlayBannerGifAsync(bytes, brush);
+        if (Studio.Motion!=0 && GifPlayback.IsGif(bytes)) _ = PlayBannerGifAsync(bytes, brush);
         if (fade)
         {
-            var animation = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(180))
+            var animation = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(Studio.Motion==1?90:180))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
             };
@@ -3010,7 +3024,7 @@ public partial class MainWindow : Window
             FontSize = UiTypography.FromPoints(10.25),
             Foreground = Muted
         });
-        QuoteCard.Visibility = Visibility.Visible;
+        QuoteCard.Visibility = presenting || appSettings?.State.CompactMode==true || Studio.HideModules.Contains("一言") ? Visibility.Collapsed : Visibility.Visible;
         UpdateMediaButtons();
     }
 
@@ -3113,7 +3127,15 @@ public sealed class AnimeFavorite
     public int MediaId { get; set; }
     public string Title { get; set; } = "";
     public string SourcePage { get; set; } = "";
-    public byte[] ImageData { get; set; } = [];
+    private byte[]? content;
+    internal string? AssetRoot;
+    internal bool HasPayload => Asset != null || content is { Length: > 0 };
+    internal void Bind(string root, string file) { AssetRoot = root; Asset = file; content = null; }
+    public byte[] ImageData
+    {
+        get => content ?? PictureCatalog.Payload(AssetRoot, Asset);
+        set => content = value;
+    }
     public DateTimeOffset SavedAt { get; set; }
 }
 

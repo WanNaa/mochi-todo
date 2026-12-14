@@ -68,10 +68,11 @@ public partial class MainWindow
 
     private void ApplyCompactMode()
     {
-        var visibility = appSettings?.State.CompactMode == true ? Visibility.Collapsed : Visibility.Visible;
+        var visibility = presenting || appSettings?.State.CompactMode == true || Studio.HideModules.Contains("横幅") ? Visibility.Collapsed : Visibility.Visible;
         BannerRow.MinHeight = visibility == Visibility.Visible ? AppSettings.MinBannerHeight : 0;
         BannerRow.MaxHeight = visibility == Visibility.Visible ? appSettings?.State.BannerHeight ?? AppSettings.DefaultBannerHeight : 0;
         AnimeBanner.Visibility = MediaFooter.Visibility = visibility;
+        ApplyModules();
     }
 
     private void ApplyQuickAddHotkey()
@@ -263,7 +264,7 @@ public partial class MainWindow
         controls.Children.Add(cancel);
         panel.Children.Add(controls);
         var dialog = new Window { Title = title, Owner = owner ?? this, Width = title switch {
-            "桌面、主题与快捷键" => 508, "图源偏好与离线图片" => 462, "截止时间与安排" => 485, _ => 340 }, SizeToContent = SizeToContent.Height,
+            "桌面、主题与快捷键" => 508, "图源偏好与离线图片" => 462, "截止时间与安排" => 485, "今日工作量与智能安排" or "恢复预览" => 530, "工作日与专注" => 438, _ => 340 }, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, Content = panel };
         save.Click += (_, _) => { if (canSubmit?.Invoke() != false) dialog.DialogResult = true; };
         dialog.Loaded += (_, _) => input.Focus();
@@ -407,6 +408,7 @@ public partial class MainWindow
             priority.Items.Add(item);
         }
         menu.Items.Add(priority);
+        CustomizeMenu(menu);
         menu.IsOpen = true;
     }
 
@@ -490,13 +492,19 @@ public partial class MainWindow
     private void ToggleCompleted(TodoTask task, bool completeOnly = false)
     {
         if (task.TrashedAt is not null || completeOnly && task.Done) return;
+        if (!task.Done && WaitingOn(task) is {} prior) { MessageBox.Show("请先完成「"+prior.Text+"」。"); return; }
         ChangeTask(() => ApplyCompleted(task), task.Done ? "已改回待办，可撤销" : "已完成，可撤销");
     }
 
     private void ApplyCompleted(TodoTask task)
     {
+            if (!task.Done && WaitingOn(task) != null) return;
             task.Done = !task.Done;
-            if (task.Done) PetJump();
+            if (task.Done)
+            {
+                PetJump();
+                if(task.PlannedDate==TodayDate && !tasks.Any(x=>Available(x) && x.PlannedDate==TodayDate)) PetBubble("今日已清空");
+            }
             task.CompletedAt = task.Done ? DateTimeOffset.Now : null;
             if (task.Done &&
                 (task.GeneratedNextId is not { } generatedId || !tasks.Any(item => item.Id == generatedId)) &&

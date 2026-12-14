@@ -54,7 +54,7 @@ public partial class MainWindow
             foreach (var item in history.PlaylistImages().Reverse())
                 if (history.HasImageFile(item)) yield return new ViewerImage(item, () => history.ReadImage(item));
 
-        foreach (var favorite in mediaPreferences.FavoriteAnime.Where(item => item.ImageData is { Length: > 0 }))
+        foreach (var favorite in mediaPreferences.FavoriteAnime.Where(item => item.HasPayload))
         {
             var item = new HistoryImage
             {

@@ -35,6 +35,7 @@ public partial class App : Application
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
         {
             if (sender is not Window w) return;
+            if (Current.MainWindow is MainWindow main) main.RememberDialog(w);
             if (w.ReadLocalValue(Window.FontFamilyProperty) == DependencyProperty.UnsetValue)
                 w.SetResourceReference(Window.FontFamilyProperty, "MoChiUiFont");
             if (w.ReadLocalValue(Window.FontSizeProperty) == DependencyProperty.UnsetValue)
@@ -48,6 +49,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        _ = HealthLog.Startup;
         base.OnStartup(e);
         if (Array.Exists(e.Args, arg => arg == "--quit"))
         {

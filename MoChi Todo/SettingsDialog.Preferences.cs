@@ -105,10 +105,13 @@ public sealed partial class SettingsDialog
         {
             bool oldEnabled = s.QuickAddHotkey;
             uint oldMods = s.HotkeyModifiers, oldCode = s.HotkeyCode;
+            string gesture = StudioKeys.Gesture(KeyInterop.KeyFromVirtualKey((int)code),(ModifierKeys)mods);
+            if ((enabled || recording) && (gesture=="Ctrl+Shift+P" || StudioKeys.Actions.Any(a=>s.Studio.Keys.GetValueOrDefault(a.Id,a.Default)==gesture)))
+            { enable.IsChecked=oldEnabled; ShowStatus("与应用快捷键冲突，可试 Ctrl + Alt + 空格。");Finish();return; }
             if (main == null || !main.RegisterQuickAdd(enabled || recording, mods, code))
             {
                 enable.IsChecked = oldEnabled;
-                ShowStatus("组合键已被占用或由 Windows 保留，请换一个。");
+                ShowStatus("组合键已被占用或由 Windows 保留，可试 Ctrl + Alt + J。");
                 Finish();
                 return;
             }

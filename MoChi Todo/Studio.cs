@@ -13,11 +13,19 @@ using Microsoft.Toolkit.Uwp.Notifications;
 
 namespace MoChiTodo;
 
-public sealed record WorkPlan(int Stage, TimeOnly? Slot, DateTimeOffset? Deadline, string Zone, int[] Alerts);
-public sealed record FocusEntry(Guid Id, string List, DateTimeOffset At, int Seconds);
+public sealed record WorkPlan(int Stage, TimeOnly? Slot, DateTimeOffset? Deadline, string Zone, int[] Alerts)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Estimate { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int? Progress { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid? After { get; init; }
+}
+public sealed record FocusEntry(Guid Id, string List, DateTimeOffset At, int Seconds) { public Guid? Run {get;init;} }
 public sealed record Scene(int Hour, string Theme, string Playlist);
 public sealed record ProviderStats(int Count, int Ok, long Elapsed, int Failures, DateTimeOffset Retry);
-public sealed class StudioOptions
+public sealed partial class StudioOptions
 {
     public Dictionary<string, DateOnly> Achieved { get; set; } = [];
     public List<FocusEntry> Sessions { get; set; } = [];
@@ -50,7 +58,7 @@ public sealed class StudioOptions
     public Dictionary<string, Point> Places { get; set; } = [];
     internal void Normalize()
     {
-        Achieved ??= []; Sessions ??= []; Delivered ??= []; Keys ??= []; Weights ??= []; Stats ??= []; Positions ??= []; Recent ??= []; Marks ??= []; Themes ??= []; Scenes ??= []; Places ??= [];
+        NormalizeExtras(); Achieved ??= []; Sessions ??= []; Delivered ??= []; Keys ??= []; Weights ??= []; Stats ??= []; Positions ??= []; Recent ??= []; Marks ??= []; Themes ??= []; Scenes ??= []; Places ??= [];
         Pool = Math.Clamp(Pool, 0, 50); PoolMb = Math.Clamp(PoolMb, 10, 2048);
         Expression = Math.Clamp(Expression, 0, 2); PetColor = Math.Clamp(PetColor, 0, 3); Accessory = Math.Clamp(Accessory, 0, 2);
         Effect = Math.Clamp(Effect, 0, 4); Opacity = Math.Clamp(Opacity, .45, 1);
@@ -97,13 +105,21 @@ public partial class MainWindow
         foreach (var part in parts) row.Children.Add(part);
         return row;
     }
+    private static void PinFooter(DockPanel dock, StackPanel body, WrapPanel buttons)
+    {
+        buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        buttons.Margin = new Thickness(14, 5, 12, 10);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        dock.Children.Add(buttons);
+        dock.Children.Add(Scroll(body));
+    }
     private static ScrollViewer Scroll(UIElement element) => new() { Content = element, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private static DateOnly TodayDate => DateOnly.FromDateTime(DateTime.Today);
     private readonly DispatcherTimer studioTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private int lastStudioMinute = -1;
+    private long lastStudioMinute = -1;
     private void InitializeStudio()
     {
-        SetupCrop();
+        SetupCrop(); InitializeExtras();
         AddMenuAction(TaskMenu, "搜索待办和图片…", () => GlobalSearch(this));
         AddMenuAction(TaskMenu, "专注计时…", () => StartFocus(null));
         ViewMenu.Items.Add(new Separator());
@@ -135,15 +151,16 @@ public partial class MainWindow
             if (Studio.Pet) ShowPet();
             studioTimer.Tick += (_, _) =>
             {
-                TickFocus();
-                if (lastStudioMinute == DateTime.Now.Minute) return;
-                lastStudioMinute = DateTime.Now.Minute;
+                TickFocus(); TickExtras();
+                if (lastStudioMinute == DateTime.UtcNow.Ticks / TimeSpan.TicksPerMinute) return;
+                lastStudioMinute = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMinute;
                 if (importing || exitRequested) return;
                 CheckDeadlines();
+                CheckWorkload(); SampleStorage();
                 ApplyScene();
                 RefreshMini();
                 FillPool();
-                if (tasks.Any(t => !t.Done && t.Plan?.Deadline != null) && !IsMouseCaptureWithin) RefreshTaskResults();
+                if (IsVisible && WindowState!=WindowState.Minimized && tasks.Any(t => !t.Done && t.Plan?.Deadline != null) && !IsMouseCaptureWithin) RefreshTaskResults();
             };
             studioTimer.Start();
         };
@@ -173,8 +190,16 @@ public partial class MainWindow
         Field(body, "截止时间  yyyy-MM-dd HH:mm（留空清除）", end); Field(body, "截止时区", zone);
         body.Children.Add(summary);
         int[] leads = [7, 3, 1, 0];
+        var estimate = Options("0", "15", "30", "45", "60", "90", "120"); estimate.IsEditable = true; estimate.Text = (t.Plan?.Estimate ?? 0).ToString();
+        var progress = Options("按子任务计算", "0", "25", "50", "75", "100"); progress.IsEditable = true;
+        if (t.Plan?.Progress is int percent) progress.Text = percent.ToString();
+        var candidates = tasks.Where(x => x != t && (Available(x) || x.Id == t.Plan?.After)).ToList();
+        var dependency = Options(candidates.Select(x => x.Text).Prepend("无").ToArray());
+        dependency.SelectedIndex = 1 + candidates.FindIndex(x => x.Id == t.Plan?.After);
         var choices = leads.Select(n => Tick(n == 0 ? "到期" : $"提前 {n} 天", t.Plan?.Alerts.Contains(n) ?? true)).ToArray();
         body.Children.Add(Bar(choices));
+        Field(body,"预计分钟数（0 不设置）", estimate); Field(body,"完成进度（%）",progress);
+        Field(body,"前置任务",dependency);
         while (Form("截止时间与安排", body, owner))
         {
             DateOnly? planned = null; TimeOnly? slot = null;
@@ -184,8 +209,30 @@ public partial class MainWindow
             if (TimeOnly.TryParseExact(time.Text.Trim(), "HH:mm", out var tm)) slot = tm;
             if ((day.Text.Trim() != "" && planned == null) || (time.Text.Trim() != "" && (slot == null || planned == null)) || (end.Text.Trim() != "" && due == null))
             { MessageBox.Show("请检查日期和时间。安排时刻需同时指定日期，夏令时跳过或重复的时刻请换用北京时间。"); continue; }
-            var plan = new WorkPlan(step.SelectedIndex, slot, due, z, leads.Where((_, i) => choices[i].IsChecked == true).ToArray());
-            ChangeTask(() => { t.PlannedDate = planned; t.Plan = plan; }, "时间与进度已更新");
+            int? pct = progress.Text.Trim() == "按子任务计算" ? null : int.TryParse(progress.Text.Trim().TrimEnd('%'),out var value) ? value : -1;
+            var prior = dependency.SelectedIndex > 0 ? candidates[dependency.SelectedIndex - 1] : null;
+            if (!int.TryParse(estimate.Text, out var mins) || mins is < 0 or > 1440 || pct is < 0 or > 100)
+            { MessageBox.Show("预计用时须为 0–1440 分钟，进度须为 0–100。"); continue; }
+            if (step.SelectedIndex==1 && prior!=null && Available(prior)) { MessageBox.Show("前置任务尚未完成，可以先设为等待中。");continue; }
+            if (WouldCycle(t,prior,tasks)) { MessageBox.Show("前置任务不能形成循环。"); continue; }
+            var plan = new WorkPlan(step.SelectedIndex, slot, due, z, leads.Where((_, i) => choices[i].IsChecked == true).ToArray())
+                { Estimate = mins, Progress = pct, After = prior?.Id };
+            if (planned is {} selectedDay && slot is {} proposed && HasOverlap(t, selectedDay, plan))
+            {
+                int at=StartOf(proposed);
+                int remaining=BlockLength(plan);
+                while(at+remaining<=1440 && HasOverlap(t,selectedDay,plan with {Slot=TimeOnly.MinValue.AddMinutes(at)}))at+=5;
+                if(at+remaining<=1440)
+                {
+                    var free=TimeOnly.MinValue.AddMinutes(at);
+                    var answer=MessageBox.Show($"与其他任务重叠。改到 {free:HH:mm} 的空闲时段吗？\n选“否”保留原时间，选“取消”继续编辑。","时间冲突",MessageBoxButton.YesNoCancel);
+                    if(answer==MessageBoxResult.Cancel)continue;
+                    if(answer==MessageBoxResult.Yes)plan=plan with {Slot=free};
+                }
+                else if(MessageBox.Show("当天后续没有足够的连续时间，仍按原时间保存吗？","时间冲突",MessageBoxButton.YesNo)!=MessageBoxResult.Yes) continue;
+            }
+            if(!tasks.Contains(t))return;
+            ChangeTask(() => { t.ReminderAt=TaskFeatures.MoveReminder(t.ReminderAt,t.PlannedDate,planned); t.PlannedDate = planned; t.Plan = plan; }, "时间与进度已更新");
             CheckDeadlines(); break;
         }
     }
@@ -198,10 +245,11 @@ public partial class MainWindow
             builder.Show();
         }
         catch { trayIcon?.ShowBalloonTip(5000, title, body, System.Windows.Forms.ToolTipIcon.Info); }
+        PetBubble(title);
     }
     private void CheckDeadlines()
     {
-        if (appSettings == null || appSettings.State.IsQuiet(DateTime.Now)) return;
+        if (presenting || appSettings == null || appSettings.State.IsQuiet(DateTime.Now)) return;
         foreach (var t in tasks.Where(x => !x.Done && x.TrashedAt == null && x.ArchivedAt == null && x.Plan?.Deadline != null))
         {
             var p = t.Plan!;
@@ -252,6 +300,8 @@ public partial class MainWindow
                 target.Drop += (_, e) =>
                 {
                     if (e.Data.GetData(typeof(TodoTask)) is not TodoTask task || !tasks.Contains(task)) return;
+                    if (!timeline && (n == 1 || n == 3) && WaitingOn(task) != null)
+                    { MessageBox.Show(win, "请先完成前置任务。"); return; }
                     ChangeTask(() =>
                     {
                         var plan = task.Plan ?? new WorkPlan(0, null, null, "Local", []);

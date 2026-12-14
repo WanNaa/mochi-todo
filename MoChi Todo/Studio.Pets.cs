@@ -27,7 +27,7 @@ public partial class MainWindow
             menu.Items.Add(new Separator());
             AddPetChoices(menu);
             menu.Items.Add(new Separator());
-            AddMenuAction(menu, "桌宠设置…", StudioSettings);
+            AddMenuAction(menu, "桌宠画廊与设置…", () => PetGallery());
         };
     }
 
@@ -86,53 +86,55 @@ public partial class MainWindow
             }
             menu.Items.Add(new Separator());
             AddMenuAction(menu, "专注…", () => StartFocus(null));
-            AddMenuAction(menu, "桌宠设置…", StudioSettings);
+            AddMenuAction(menu, "桌宠画廊与设置…", () => PetGallery());
             AddMenuAction(menu, "收起桌宠", TogglePet);
         };
         win.MouseEnter += (_, _) =>
         {
             lastActive = DateTime.Now;
-            if (Mouse.LeftButton == MouseButtonState.Released) petPlayer?.Gesture(PetMotion.Wave);
+            if (Studio.PetReacts && Studio.Motion!=0 && Mouse.LeftButton == MouseButtonState.Released) petPlayer?.Gesture(PetMotion.Wave);
         };
         var prev = win.Left;
         win.LocationChanged += (_, _) =>
         {
             double dx = win.Left - prev;
             prev = win.Left;
-            if (Mouse.LeftButton == MouseButtonState.Pressed && Math.Abs(dx) > .3)
+            if (Studio.PetReacts && Studio.Motion!=0 && Mouse.LeftButton == MouseButtonState.Pressed && Math.Abs(dx) > .3)
                 petPlayer?.Gesture(dx > 0 ? PetMotion.Right : PetMotion.Left);
         };
         win.Closed += (_, _) =>
         {
-            petGeneration++;
+            petGeneration++; CloseCompanions();
             petPlayer?.Dispose(); petPlayer = null; petBadge = null; shownPet = null; pet = null;
             if (!exitRequested && !importing && Studio.Pet) SaveStudio(s => s.Pet = false);
         };
         ApplyPet(PetPackage.Selected(PetPackage.Discover(), Studio));
-        win.Show();
+        WirePet(win); win.Show(); ApplyPetStyle(win);
+        if(presenting || suspended || (Studio.PetHide && Fullscreen())){petHidden=true;win.Hide();}
     }
 
     private async void ApplyPet(PetPackage choice)
     {
         if (pet is not { } win) return;
         int generation = ++petGeneration;
-        PetFrames? frames = null;
+        PetArtwork? artwork = null;
         string? error = null;
-        if (choice.Sheet is { } sheet)
+        if (choice.HasArtwork)
         {
-            try { frames = await Task.Run(() => new PetFrames(sheet)); }
+            try { artwork = await Task.Run(choice.LoadArtwork); }
             catch (Exception ex) { error = choice.Name + " 无法载入，已显示糯米团子。\n" + ex.Message; choice = PetPackage.Mochi; }
         }
         if (generation != petGeneration || pet != win) return;
         petPlayer?.Dispose(); petPlayer = null; petBadge = null;
+        win.BeginAnimation(Window.LeftProperty, null);
         shownPet = choice;
         win.Title = choice.Name;
         win.ToolTip = error;
         win.Content = null;
         petStatus = "";
-        if (frames != null)
+        if (artwork != null)
         {
-            var avatar = new Image { Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Bottom, Height = 122 };
+            var avatar = new Image { Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Bottom, Height = 122 * Studio.PetSize / 100d };
             petBadge = Line("", 12);
             petBadge.TextAlignment = TextAlignment.Center;
             var badge = new Border
@@ -147,18 +149,21 @@ public partial class MainWindow
             var root = new Grid();
             root.Children.Add(avatar); root.Children.Add(badge);
             win.Content = root;
-            petPlayer = new PetPlayer(frames, avatar);
-            petPlayer.Gesture(PetMotion.Wave);
+            petPlayer = artwork.Attach(avatar);
+            if(Studio.Motion!=0)petPlayer?.Gesture(PetMotion.Wave);
         }
         DrawPet();
+        ApplyPetStyle(win); PopulateCompanions();
         if (error != null && IsVisible) MessageBox.Show(this, error, "桌宠");
     }
 
     private void UpdatePetStatus(string state)
     {
-        if (petPlayer == null || petBadge == null) return;
-        petPlayer.SetLoop(resting || (focusTarget != null && !clock.IsRunning) || state == "z Z" ? PetMotion.Waiting :
+        if (petBadge == null) return;
+        petPlayer?.SetLoop(resting || (focusTarget != null && !clock.IsRunning) || state == "z Z" ? PetMotion.Waiting :
             focusTarget != null ? PetMotion.Review : PetMotion.Idle);
+        if (bubbleUntil > DateTime.Now) state = bubbleText;
+        if (petBadge.Text == state && state.Length > 0) return;
         petBadge.Text = state;
         ((Border)petBadge.Parent).Visibility = state.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }

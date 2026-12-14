@@ -42,7 +42,7 @@ public partial class MainWindow
     internal void EditViewerKeys(Window owner)
     {
         var panel = new StackPanel();
-        var pin = Tick("桌面置顶", Studio.Pin); var fold = Tick("悬停展开", Studio.Fold); var only = Tick("只看聚焦", Studio.OnlyFocus);
+        var pin = Tick("小窗置顶", Studio.Pin); var fold = Tick("悬停展开", Studio.Fold); var only = Tick("只看聚焦", Studio.OnlyFocus);
         panel.Children.Add(Bar(pin, fold, only));
         var opacity = new Slider { Minimum = .45, Maximum = 1, Value = Studio.Opacity, TickFrequency = .05, IsSnapToTickEnabled = true };
         Field(panel, "小窗不透明度", opacity);
@@ -56,14 +56,14 @@ public partial class MainWindow
         picker.Width = 175;
         var enabled = Tick("显示桌宠", Studio.Pet);
         Field(panel, "桌宠", Bar(picker, enabled));
-        var extras = new StackPanel { Visibility = selectedPet.Sheet == null ? Visibility.Visible : Visibility.Collapsed };
+        var extras = new StackPanel { Visibility = !selectedPet.HasArtwork ? Visibility.Visible : Visibility.Collapsed };
         Field(extras, "团子颜色", color); Field(extras, "表情", face); Field(extras, "配饰", hat);
         panel.Children.Add(extras);
         picker.SelectionChanged += (_, _) =>
         {
             if (picker.SelectedIndex < 0) return;
             selectedPet = pets[picker.SelectedIndex];
-            extras.Visibility = selectedPet.Sheet == null ? Visibility.Visible : Visibility.Collapsed;
+            extras.Visibility = !selectedPet.HasArtwork ? Visibility.Visible : Visibility.Collapsed;
             enabled.IsChecked = true;
         };
         var effect = Options("关闭", "花瓣", "萤火虫", "落雪", "随季节"); effect.SelectedIndex = Studio.Effect;
@@ -107,8 +107,8 @@ public partial class MainWindow
                 if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin || e.SystemKey is Key.LeftAlt or Key.RightAlt) return;
                 var gesture = StudioKeys.Read(e);
                 bool conflict = appSettings?.State is { } s && s.QuickAddHotkey && StudioKeys.Gesture(KeyInterop.KeyFromVirtualKey((int)s.HotkeyCode), (ModifierKeys)s.HotkeyModifiers) == gesture;
-                if (StudioKeys.Reserved(gesture) || conflict || keys.Any(x => x.Key != action.Id && x.Value == gesture) || (action.Id == "search" && Keyboard.Modifiers == ModifierKeys.None))
-                    warn.Text = "按键已占用或保留。搜索需使用组合键。";
+                if (gesture == "Ctrl+Shift+P" || (StudioKeys.Reserved(gesture) && !(gesture == "Space" && action.Id=="like")) || conflict || keys.Any(x => x.Key != action.Id && x.Value == gesture) || (action.Id == "search" && Keyboard.Modifiers == ModifierKeys.None))
+                    warn.Text = "按键已占用或保留。搜索需使用组合键。可试 Ctrl+Shift+K。";
                 else { keys[action.Id] = gesture; warn.Text = ""; }
                 button.Content = keys[action.Id];
             };
@@ -120,7 +120,7 @@ public partial class MainWindow
             var scenes = rows.Where(r => r.Check.IsChecked == true).Select(r => new Scene(r.Hour.SelectedIndex, r.Theme.SelectedIndex > 0 ? presets[r.Theme.SelectedIndex - 1].Key : "", options.Keys.ElementAt(r.Playlist.SelectedIndex))).OrderBy(x => x.Hour).ToList();
             if (scenes.DistinctBy(x => x.Hour).Count() != scenes.Count) { MessageBox.Show("定时切换的时间重复了。"); continue; }
             if (!RegisterSearch(systemSearch.IsChecked == true, keys["search"]))
-            { MessageBox.Show("搜索快捷键已被其他程序占用，请修改后重试。"); continue; }
+            { MessageBox.Show("搜索快捷键已被其他程序占用，可改用 Ctrl+Shift+K。"); continue; }
             SaveStudio(s =>
             {
                 s.SystemSearch = systemSearch.IsChecked == true;
@@ -132,7 +132,7 @@ public partial class MainWindow
             if (mini != null) { mini.Close(); ShowMini(); }
             if (!Studio.Pet) pet?.Close();
             else if (pet == null) ShowPet();
-            else { pet.Topmost = Studio.Pin; ApplyPet(selectedPet); }
+            else { pet.Topmost = Studio.PetPin; ApplyPet(selectedPet); }
             sceneId = null; ApplyScene(); break;
         }
     }
@@ -163,10 +163,10 @@ public partial class MainWindow
     {
         if (Content is not Panel panel) return;
         if (particles != null) { panel.Children.Remove(particles); particles = null; }
-        if (type == 0) return;
+        if (type == 0 || Studio.Motion == 0 || presenting || suspended || WindowState == WindowState.Minimized || !IsVisible) return;
         particles = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
         Panel.SetZIndex(particles, 99); Grid.SetRowSpan(particles, 30); Grid.SetColumnSpan(particles, 30); panel.Children.Add(particles);
-        for (int i = 0; i < 17; i++)
+        for (int i = 0; i < (Studio.Motion == 1 ? 6 : 17); i++)
         {
             var dot = new Ellipse { Width = type == 1 ? 10 : 5, Height = 5, Fill = type == 1 ? Brushes.HotPink : type == 2 ? Brushes.Gold : Brushes.White, Opacity = .43, RenderTransform = new RotateTransform(34) };
             particles.Children.Add(dot);

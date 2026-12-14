@@ -83,6 +83,11 @@ public sealed partial class MediaHistoryStore
                 }
                 if (item is not null) indexedFavorites.Add(item.Id);
                 string key = FavoriteKey(favorite);
+                if (favorite.Asset is { } asset && PictureCatalog.ValidAsset(asset))
+                {
+                    string? match = Directory.EnumerateFiles(favoriteDirectory, $"fav-{key}-{asset[..64]}.*").Select(x=>Path.GetFileName(x)).FirstOrDefault(IsDetachedFavoriteName);
+                    if (match != null) { detached[key] = match; continue; }
+                }
                 byte[]? bytes = favorite.ImageData;
                 if (item?.ArtistKey is not null && HasImageFile(item)) bytes = ReadImage(item);
                 detached[key] = WriteDetachedFavorite(favorite, bytes);

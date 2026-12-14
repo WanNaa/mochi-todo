@@ -7,6 +7,9 @@ namespace MoChiTodo;
 
 public static class TaskFeatures
 {
+    internal static int WorkMask = 31;
+    internal static bool SkipRest;
+    internal static bool Working(DateOnly day) => (WorkMask & (1 << (((int)day.DayOfWeek + 6) % 7))) != 0;
     public static TodoTask? CreateNextTask(TodoTask task, DateOnly today, DateTimeOffset now)
     {
         task = TaskWorkspace.SeriesTemplate(task);
@@ -17,6 +20,7 @@ public static class TaskFeatures
         return date is not { Year: <= 9998 } next ? null : new TodoTask
         {
             Id = RepeatedId(task.Id), SeriesId = task.SeriesId ?? task.Id, Text = task.Text, CreatedAt = now,
+            Plan = task.Plan is {} plan ? plan with { Stage = 0, Progress = null, After = null, Deadline = null } : null,
             PlannedDate = next, RepeatKind = task.RepeatKind,
             MonthAnchorDay = task.RepeatKind == "monthly" ? task.MonthAnchorDay ?? anchor.Day : null,
             RepeatEveryDays = task.RepeatEveryDays, Recurrence = task.Recurrence,
@@ -45,7 +49,7 @@ public static class TaskFeatures
                 DateOnly Last(DateOnly month)
                 {
                     var day = new DateOnly(month.Year, month.Month, DateTime.DaysInMonth(month.Year, month.Month));
-                    while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) day = day.AddDays(-1);
+                    while (!Working(day)) day = day.AddDays(-1);
                     return day;
                 }
                 next = Last(after);
@@ -53,6 +57,7 @@ public static class TaskFeatures
             }
             else next = NextOccurrence(anchor, task.RepeatKind, task.RepeatEveryDays, after,
                 rule?.AfterCompletion == true ? anchor.Day : task.MonthAnchorDay);
+            if (SkipRest && next is {} chosen) { while (!Working(chosen)) chosen = chosen.AddDays(1); next = chosen; }
         }
         catch (ArgumentOutOfRangeException) { return null; }
         return rule?.EndsOn is {} end && next > end ? null : next;
@@ -113,7 +118,7 @@ public static class TaskFeatures
         {
             var calculated = anchor.AddDays(((after.DayNumber - anchor.DayNumber) / interval + 1) * interval);
             if (kind == "weekdays")
-                while (calculated.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) calculated = calculated.AddDays(1);
+                while (!Working(calculated)) calculated = calculated.AddDays(1);
             return calculated;
         }
         if (kind == "monthly")

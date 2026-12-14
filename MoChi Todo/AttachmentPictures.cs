@@ -7,11 +7,19 @@ namespace MoChiTodo;
 
 internal static class AttachmentPictures
 {
+    // Keep native pixels for ordinary originals, including ultrawide images.
+    internal static BitmapSource ReadViewer(Stream input) => Read(input,0);
     internal static BitmapSource Read(Stream input, int edge)
     {
         var frame = BitmapDecoder.Create(input, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
         int width = frame.PixelWidth, height = frame.PixelHeight;
         if (width is < 1 or > 40000 || height is < 1 or > 40000) throw new InvalidDataException("图片尺寸无效");
+        if(edge==0)
+        {
+            var mem=GC.GetGCMemoryInfo();
+            long budget=mem.HighMemoryLoadThresholdBytes>0 && mem.MemoryLoadBytes>mem.HighMemoryLoadThresholdBytes*.85 ? 12000000L : 32000000L;
+            edge=(int)Math.Min(16384,Math.Max(width,height)*Math.Min(1,Math.Sqrt(budget/((double)width*height))));
+        }
         int orientation = 1;
         if (frame.Metadata is BitmapMetadata meta)
         {
