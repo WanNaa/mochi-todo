@@ -8,3 +8,6 @@
 *.ttf binary
 *.jpg binary
 *.zip binary
+
+# Preserve the exact line endings of third-party license files.
+licenses/** -text !eol
