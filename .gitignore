@@ -7,3 +7,4 @@ backups/
 *.suo
 .env
 .env.*
+/MoChi Todo.Smoke/
