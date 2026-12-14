@@ -2,7 +2,22 @@
 
 一款可离线使用的 Windows 桌面待办应用。用清单和日历安排任务，在看板上拖动卡片跟进进度，专注时只留下桌面小窗。也可以把喜欢的图片做成轮播横幅，搭配每日一言。
 
-**[下载 Windows x64 版](https://github.com/WanNaa/mochi-todo/releases/download/v1.7.1/MoChi-Todo-1.7.1-win-x64.zip)** · [v1.7.1 发行页](https://github.com/WanNaa/mochi-todo/releases/tag/v1.7.1) · [使用说明](MoChi%20Todo/使用说明.md)
+**[下载 Windows x64 版](https://github.com/WanNaa/mochi-todo/releases/download/v1.7.1/MoChi-Todo-1.7.1-win-x64.zip)** · [v1.7.1 发行页](https://github.com/WanNaa/mochi-todo/releases/tag/v1.7.1) · [使用说明](MoChi%20Todo/使用说明.md) · [更新日志](CHANGELOG.md) · [云同步配置](docs/cloud-sync.md)
+
+![紧凑模式下的待办清单、聚焦与计划日期](docs/screenshots/tasks.png)
+
+<details>
+<summary>查看任务看板、日历和设置</summary>
+
+![任务看板中的四种进度](docs/screenshots/board.png)
+
+| 任务日历 | 常规设置 |
+| --- | --- |
+| ![按日期查看待办](docs/screenshots/calendar.png) | ![调整默认视图和快捷键](docs/screenshots/settings.png) |
+
+以上界面由 Windows 版使用示例任务渲染。
+
+</details>
 
 ## 快速开始
 
@@ -45,7 +60,7 @@
 - **换电脑**　在旧电脑上选择「导出数据包」，在新电脑上选择「导入数据包」。如果手动迁移，请先退出程序，再复制整个 `data/` 目录。只复制 JSON 文件会遗漏收藏图片。
 - **账号云同步**　连接自己的 Supabase 项目后，默认每天中午 12:00（本机时间）同步。可以自定义时间、改成仅手动同步，或分别选择同步待办和共享资料库。
 
-> 自建云端时，待办同步依赖 `mochi_sync_v1`。仓库中的 [mochi_library.sql](MoChi%20Todo/mochi_library.sql) 仅初始化共享资料库接口 `mochi_library_v1`，未包含待办同步接口的创建脚本。
+首次使用 Supabase 请先阅读[配置指南](docs/cloud-sync.md)。[待办脚本](database/mochi_sync.sql)用于初始化任务同步，[资料库脚本](MoChi%20Todo/mochi_library.sql)用于同步收藏与播放列表。
 
 ## 从源码构建
 
@@ -55,5 +70,7 @@
 dotnet build "MoChi Todo/MoChi Todo.csproj" -c Release
 dotnet run --project "MoChi Todo/MoChi Todo.csproj" -c Release --no-build
 ```
+
+稳定版在 `main` 分支，开发中的功能在 `dev` 分支。下载正式版请使用 [Releases](https://github.com/WanNaa/mochi-todo/releases)。[构建与发布说明](docs/releasing.md)介绍如何打包并核对文件。
 
 [WPF 项目文件](MoChi%20Todo/MoChi%20Todo.csproj) · [第三方组件声明](licenses/) · [字体许可](MoChi%20Todo/Fonts/OFL.txt)

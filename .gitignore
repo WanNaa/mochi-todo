@@ -1,10 +1,27 @@
+# Build output and personal IDE settings
 bin/
 obj/
-data/
-backups/
 .vs/
+.vscode/
+.idea/
 *.user
 *.suo
+*.userosscache
+*.pubxml.user
+artifacts/
+publish/
+TestResults/
+*.binlog
+*.log
+*.zip
+*.pfx
+*.p12
+*.key
+
+# Local application state
+data/
+backups/
 .env
 .env.*
 /MoChi Todo.Smoke/
+/publish_*/
